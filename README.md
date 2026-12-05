@@ -40,6 +40,21 @@ Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança
 
 Cada `id` de exercício precisa ser único, pois o progresso é guardado por ele.
 
+## Ícones
+
+Os ícones foram desenhados no Gemini (estilo adesivo) sobre fundo magenta. Os originais ficam em `imagens/originais/`, e os recortes em `imagens/icones/<nome>.webp`. No código, use o nome do arquivo sem a extensão (por exemplo, `icone: 'hipotese'` em um tema).
+
+Para refazer os recortes:
+
+```
+python ferramentas/recortar_icones.py imagens/originais/folha-icones.png imagens/icones
+python ferramentas/recortar_icones.py imagens/originais/icone-auxiliares.png imagens/icones auxiliares
+```
+
+Um tema novo pede um ícone novo: gere no Gemini um único ícone no mesmo estilo, sobre fundo magenta (#FF00FF), sem textos, salve em `imagens/originais/` e recorte com o segundo comando, trocando o nome.
+
+## Publicação
+
 Para atualizar o site publicado: `git add -A`, `git commit` e `git push`. O GitHub Pages publica em cerca de um minuto. A pasta `layouts/` (propostas de layout) não é enviada.
 
 ### Tipos de exercício

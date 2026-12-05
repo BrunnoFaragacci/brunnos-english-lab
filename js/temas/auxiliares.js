@@ -4,7 +4,7 @@
 (window.BEL_TEMAS = window.BEL_TEMAS || []).push({
   id: 'auxiliares',
   titulo: 'Auxiliary Foundations',
-  icone: '⚙️',
+  icone: 'auxiliares', // arquivo em imagens/icones (sem .webp)
   cor: '#fdebd3',
   resumo: 'be, have, do, can, could, may, might, must, shall, should, will, would · afirmativa, negativa e interrogativa',
 

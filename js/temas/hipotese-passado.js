@@ -3,7 +3,7 @@
 (window.BEL_TEMAS = window.BEL_TEMAS || []).push({
   id: 'hipotese-passado',
   titulo: 'Past Hypothesis',
-  icone: '🔮',
+  icone: 'hipotese', // arquivo em imagens/icones (sem .webp)
   cor: '#dff3f3',
   resumo: 'subject + modal + have + participle · could have, may/might have, must have, can\'t have',
 

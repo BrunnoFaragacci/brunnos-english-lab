@@ -74,7 +74,7 @@
     <div class="niveis" role="radiogroup" aria-label="Nível">
       ${Object.entries(NIVEIS).map(([id, n]) => `
         <button class="nivel ${id} ${P.nivel === id ? 'ativo' : ''}" role="radio" aria-checked="${P.nivel === id}" data-nivel="${id}">
-          <b>${n.nome}</b><span>${n.desc} · ${n.xp} XP</span>
+          <img class="ico" src="imagens/icones/${id}.webp" alt=""><b>${n.nome}</b><span>${n.desc} · ${n.xp} XP</span>
         </button>`).join('')}
     </div>`;
   // Um único ouvinte para todos os seletores da página.
@@ -88,12 +88,15 @@
   });
 
   /* ---------------- páginas ---------------- */
+  // Ícones desenhados (imagens/icones/<nome>.webp).
+  const ico = (nome, cls = '') => `<img class="ico ${cls}" src="imagens/icones/${nome}.webp" alt="" loading="lazy">`;
+
   function cartaoTema(t, destino) {
     const pct = pctTema(t);
     return `
       <div class="cartao tema">
         <div class="tema-topo">
-          <div class="tema-ico" style="background:${t.cor}">${t.icone}</div>
+          ${ico(t.icone, 'tema-ico')}
           <h3>${esc(t.titulo)}</h3>
         </div>
         <div class="progresso">Progress: ${pct}% <div class="barra"><i style="width:${pct}%"></i></div></div>
@@ -107,8 +110,8 @@
   }
   const cartaoBloqueado = `
     <div class="cartao bloqueado">
-      <div class="cadeado">🔒</div>
-      <div><h3>Locked Topic</h3><div>O próximo tema aparece aqui assim que for adicionado.</div></div>
+      ${ico('proximo', 'cadeado')}
+      <div><h3>Próxima aula</h3><div>O tema da sua próxima aula entra aqui.</div></div>
     </div>`;
 
   function paginaDashboard() {
@@ -118,8 +121,11 @@
       <div class="pagina">
         <div class="cartao boasvindas">
           <div>
-            <h1>Welcome to your English Lab!</h1>
-            <p>${ultimo ? `Continue de onde parou: <b>${esc(ultimo.titulo)}</b>.` : 'Escolha um tema para começar.'}</p>
+            <h1>${ultimo ? 'Back to the lab, Brunno.' : 'Let\'s start, Brunno.'}</h1>
+            <p>${ultimo ? (() => {
+              const falta = ultimo.exercicios.filter(e => !P.acertos[e.id]).length;
+              return `Você parou em <b>${esc(ultimo.titulo)}</b>. ${falta ? `Faltam ${falta} exercício(s) para fechar o tema.` : 'Tema completo; vale revisar no Hard.'}`;
+            })() : `${TEMAS.length} aulas no laboratório até agora. Escolha por onde começar.`}</p>
           </div>
           <div class="acoes" style="display:flex;gap:10px;flex-wrap:wrap">
             ${ultimo ? `<a class="btn laranja" href="#/practice/${ultimo.id}">Continuar</a>` : ''}
@@ -141,7 +147,7 @@
       conteudo.innerHTML = `
         <div class="pagina">
           <div><a class="btn claro pequeno" href="#/lessons">← Lessons</a></div>
-          <h1>${t.icone} ${esc(t.titulo)}</h1>
+          <h1 class="titulo-ico">${ico(t.icone)} ${esc(t.titulo)}</h1>
           <div class="cartao ficha">${t.licao}</div>
           <div><a class="btn laranja" href="#/practice/${t.id}">Praticar este tema</a></div>
         </div>`;
@@ -167,12 +173,12 @@
         <div class="grade">
           ${TEMAS.map(t => cartaoTema(t, 'pratica')).join('')}
           <div class="cartao tema">
-            <div class="tema-topo"><div class="tema-ico" style="background:#e6e9fb">🎲</div><h3>Treino misto</h3></div>
+            <div class="tema-topo">${ico('misto', 'tema-ico')}<h3>Treino misto</h3></div>
             <p>Exercícios de todos os temas, misturados.</p>
             <div class="acoes"><a class="btn pequeno" href="#/practice/mix">Começar</a></div>
           </div>
           <div class="cartao tema">
-            <div class="tema-topo"><div class="tema-ico" style="background:#fde3e2">🩹</div><h3>Revisar erros</h3></div>
+            <div class="tema-topo">${ico('revisao', 'tema-ico')}<h3>Revisar erros</h3></div>
             <p>${erros ? `${erros} exercício(s) que você errou e ainda não acertou.` : 'Nenhum erro pendente. Muito bem!'}</p>
             <div class="acoes">${erros ? '<a class="btn pequeno" href="#/practice/review">Revisar</a>' : '<button class="btn pequeno" disabled>Revisar</button>'}</div>
           </div>
@@ -194,7 +200,7 @@
         <h2 class="secao">Progresso por tema</h2>
         <div class="cartao" style="display:grid;gap:16px">
           ${TEMAS.map(t => { const pct = pctTema(t); const n = t.exercicios.filter(e => P.acertos[e.id]).length;
-            return `<div><div style="display:flex;justify-content:space-between;font-weight:600"><span>${t.icone} ${esc(t.titulo)}</span><span style="color:var(--suave)">${n}/${t.exercicios.length}</span></div>
+            return `<div><div style="display:flex;justify-content:space-between;font-weight:600"><span class="titulo-ico">${ico(t.icone)} ${esc(t.titulo)}</span><span style="color:var(--suave)">${n}/${t.exercicios.length}</span></div>
             <div class="progresso" style="margin-top:6px"><div class="barra"><i style="width:${pct}%"></i></div>${pct}%</div></div>`; }).join('')}
         </div>
       </div>`;
@@ -267,7 +273,7 @@
     if (!t || !t.formulas) return '';
     const chaves = e.f || t.formulasPadrao || Object.keys(t.formulas);
     if (!chaves.length) return '';
-    return `<div class="formulas"><div class="formulas-tit">Fórmulas</div>${chaves.map(k => {
+    return `<div class="formulas"><div class="formulas-tit"><img class="ico" src="imagens/icones/formulas.webp" alt="">Fórmulas</div>${chaves.map(k => {
       const txt = t.formulas[k] || ''; const i = txt.indexOf(':');
       return `<div class="formula">${i > 0 ? `<b>${esc(txt.slice(0, i))}:</b>${esc(txt.slice(i + 1))}` : esc(txt)}</div>`;
     }).join('')}</div>`;
@@ -396,7 +402,8 @@
     S.i++;
     if (S.i < S.lista.length) { mostrarExercicio(); window.scrollTo(0, 0); return; }
     const total = S.lista.length, pct = Math.round(100 * S.certas / total);
-    const emoji = pct === 100 ? '🏆' : pct >= 70 ? '🎉' : pct >= 40 ? '💪' : '📚';
+    // A planta cresce com o resultado; 100% ganha o troféu.
+    const emoji = ico(pct === 100 ? 'trofeu' : pct >= 70 ? 'dificil' : pct >= 40 ? 'medio' : 'facil', 'grande');
     const erros = qtdErros();
     conteudo.innerHTML = `
       <div class="pagina">
