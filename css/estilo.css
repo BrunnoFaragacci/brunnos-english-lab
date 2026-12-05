@@ -295,6 +295,31 @@ span.titulo-ico img { width: 26px; height: 26px; }
 .linha-config p { color: var(--suave); font-size: 14px; }
 select.campo { width: auto; font-size: 15px; padding: 8px 12px; }
 
+/* ---------- My Words ---------- */
+[hidden] { display: none !important; }
+.tag-palavra { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: #fff0e0; color: #b85f12; font-size: 12px; font-weight: 600; }
+.form-pal { display: grid; gap: 14px; }
+.form-pal .campos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.form-pal label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--suave); }
+.form-pal label.largo { grid-column: span 3; }
+.form-pal .campo, .form-pal select.campo { width: 100%; font-size: 16px; padding: 10px 12px; }
+.form-pal .acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.aviso { font-size: 13px; color: var(--suave); }
+.lista-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+#pal-busca { font-size: 16px; padding: 10px 12px; margin-bottom: 6px; }
+.lista-pal { display: grid; }
+.item-pal { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--linha); }
+.item-pal:last-child { border-bottom: 0; }
+.item-txt { display: grid; gap: 2px; min-width: 0; }
+.item-txt .en { font-family: Poppins, sans-serif; font-size: 17px; color: var(--marinho); }
+.item-txt .pt { color: var(--tinta); }
+.item-txt small { color: var(--suave); font-size: 13px; }
+.item-txt .exemplo { color: var(--marinho-3); }
+.item-txt .uso { color: var(--turquesa); font-weight: 600; }
+.item-acoes { display: flex; gap: 6px; flex: none; }
+textarea.campo { font-size: 15px; padding: 10px 12px; resize: vertical; }
+code { font-size: 12px; background: #eef1f6; padding: 1px 5px; border-radius: 5px; }
+
 /* ---------- celular ---------- */
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; }
@@ -318,4 +343,8 @@ select.campo { width: auto; font-size: 15px; padding: 8px 12px; }
   .frase { font-size: 24px; }
   .pagina > h1, .boasvindas h1 { font-size: 22px; }
   .ficha table { font-size: 14px; }
+  .form-pal .campos { grid-template-columns: 1fr 1fr; }
+  .form-pal label.largo, .form-pal label:first-child { grid-column: span 2; }
+  .menu a { font-size: 10px; padding: 6px 2px; }
+  .item-pal { align-items: flex-start; }
 }

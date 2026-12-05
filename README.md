@@ -13,6 +13,7 @@ No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques 
 - **Dashboard:** continuar o último tema, treino misto, revisão de erros e os cartões dos temas com o progresso.
 - **Lessons:** o resumo das regras de cada aula.
 - **Practice:** sessões de exercícios por tema, treino misto e revisão de erros. Os exercícios ainda não acertados aparecem primeiro.
+- **Words:** cadastro das palavras novas (inglês, significado, tipo; para verbos, passado e particípio; exemplo opcional). O site cria exercícios com elas: significado, escrever em inglês e completar o exemplo (treino "My Words"), e frases das regras quando a palavra combina (adjetivo com be, verbo com do/did e com may have, substantivo com "It must have been the..."); essas entram também nas sessões dos temas e no treino misto, marcadas com ★. "Copiar lista" gera o texto para enviar ao Claude ou levar a outro aparelho; "Colar uma lista" importa (formato `inglês = significado | tipo | passado | particípio | exemplo | tradução`). As palavras ficam no navegador (chave `bel-palavras`) e não são apagadas por "Apagar progresso".
 - **Profile:** XP, dias seguidos, respostas, porcentagem de acertos e progresso por tema.
 - **Settings:** quantidade de exercícios por sessão e opção de apagar o progresso.
 
@@ -41,6 +42,8 @@ Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança
    `<script src="js/temas/novo-tema.js"></script>`
 
 Cada `id` de exercício precisa ser único, pois o progresso é guardado por ele.
+
+Ao criar um tema novo, use também as palavras da lista que o usuário enviar (gerada em Words, "Copiar lista") nas frases dos exercícios, quando combinarem com a regra da aula.
 
 ## Ícones
 

@@ -33,8 +33,19 @@
     $('#st-xp').textContent = P.xp.toLocaleString('en-US');
   }
 
-  const porId = id => TEMAS.find(t => t.id === id);
-  const todosExercicios = () => TEMAS.flatMap(t => t.exercicios.map(e => Object.assign({ tema: t.id }, e)));
+  /* ---------------- minhas palavras ---------------- */
+  // Guardadas à parte do progresso: "Apagar progresso" não apaga as palavras.
+  const CHAVE_PAL = 'bel-palavras';
+  let PAL;
+  try { PAL = JSON.parse(localStorage.getItem(CHAVE_PAL)) || []; } catch (e) { PAL = []; }
+  if (!Array.isArray(PAL)) PAL = [];
+  let geradosCache = null;
+  const salvarPal = () => { geradosCache = null; try { localStorage.setItem(CHAVE_PAL, JSON.stringify(PAL)); } catch (e) { /* modo privado */ } };
+  const CLASSES = { subst: 'Substantivo', verbo: 'Verbo', adj: 'Adjetivo', outro: 'Expressão / outra' };
+  const TEMA_VOCAB = { id: 'vocab', titulo: 'My Words', icone: 'licoes' };
+
+  const porId = id => id === 'vocab' ? TEMA_VOCAB : TEMAS.find(t => t.id === id);
+  const todosExercicios = () => TEMAS.flatMap(t => t.exercicios.map(e => Object.assign({ tema: t.id }, e))).concat(exerciciosDasPalavras());
   const pctTema = t => Math.round(100 * t.exercicios.filter(e => P.acertos[e.id]).length / Math.max(1, t.exercicios.length));
   const qtdErros = () => todosExercicios().filter(e => P.erros[e.id]).length;
 
@@ -57,15 +68,118 @@
   }
   const confere = (dada, aceitas) => [].concat(aceitas).some(a => normalizar(a) === normalizar(dada));
 
+  /* ---------------- exercícios criados com as palavras ---------------- */
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const verboBase = w => w.en.replace(/^to\s+/i, '').trim();
+  const semArtigo = s => s.replace(/^(a|an|the)\s+/i, '').trim();
+  const unicos = a => a.filter((v, i) => v && a.findIndex(x => normalizar(x) === normalizar(v)) === i);
+  // Sugestão de passado/particípio para verbos regulares (o usuário confere se é irregular).
+  function regular(v) {
+    if (!v || /\s/.test(v)) return '';
+    if (/e$/.test(v)) return v + 'd';
+    if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + 'ied';
+    return v + 'ed';
+  }
+
+  function exerciciosDasPalavras() {
+    if (geradosCache) return geradosCache;
+    const out = [];
+    PAL.forEach(w => {
+      const m = { minha: true, palavra: w.en };
+      const add = e => out.push(Object.assign({}, m, e));
+      const pre = `w-${w.id}-`;
+      const v = w.classe === 'verbo' ? verboBase(w) : w.en;
+      const n = w.classe === 'subst' ? semArtigo(w.en) : w.en;
+      const significado = `${w.en} = ${w.pt}`;
+
+      // 1. Significado (precisa de outras 3 palavras para as alternativas).
+      const outrosPt = unicos(embaralhar(PAL.filter(o => o !== w).map(o => o.pt))).filter(p => normalizar(p) !== normalizar(w.pt)).slice(0, 3);
+      if (outrosPt.length === 3) {
+        add({ id: pre + 'sig', tema: 'vocab', tipo: 'escolha', rotulo: 'Vocabulário', enunciado: `O que significa "${w.en}"?`,
+          opcoes: [w.pt].concat(outrosPt), resposta: w.pt, explicacao: significado + '.' });
+      }
+
+      // 2. Escrever a palavra em inglês.
+      let aceitas = [w.en];
+      if (w.classe === 'verbo') aceitas.push(v, 'to ' + v);
+      if (w.classe === 'subst') aceitas.push(n, 'a ' + n, 'an ' + n, 'the ' + n);
+      add({ id: pre + 'en', tema: 'vocab', tipo: 'escrever', rotulo: 'Vocabulário', enunciado: `Como se diz "${w.pt}" em inglês?`,
+        resposta: unicos(aceitas), explicacao: significado + '.' });
+
+      // 3. Completar o exemplo (se a palavra aparecer nele).
+      if (w.exemplo) {
+        const formas = unicos([w.en, v, n, w.passado, w.participio, v + 's', v + 'es', v + 'ing', v.replace(/e$/, '') + 'ing', n + 's'])
+          .sort((a, b) => b.length - a.length);
+        let achada = null;
+        for (const f of formas) {
+          const r = w.exemplo.match(new RegExp(`(^|[^A-Za-z'])(${reEsc(f)})(?![A-Za-z'])`, 'i'));
+          if (r) { achada = { txt: r[2], pos: r.index + r[1].length }; break; }
+        }
+        if (achada) {
+          const frase = w.exemplo.slice(0, achada.pos) + '___' + w.exemplo.slice(achada.pos + achada.txt.length);
+          const mesmas = PAL.filter(o => o !== w && o.classe === w.classe).map(o => o.en);
+          const outras = PAL.filter(o => o !== w && o.classe !== w.classe).map(o => o.en);
+          const dist = unicos(embaralhar(mesmas).concat(embaralhar(outras))).filter(x => normalizar(x) !== normalizar(achada.txt)).slice(0, 3);
+          const base = { id: pre + 'ex', tema: 'vocab', rotulo: 'Complete o exemplo', frase, traducao: w.exemploPt || '',
+            explicacao: `${significado}. Frase completa: ${w.exemplo}` };
+          if (dist.length === 3) add(Object.assign(base, { tipo: 'escolha', enunciado: 'Qual das suas palavras completa a frase?', opcoes: [achada.txt].concat(dist), resposta: achada.txt }));
+          else add(Object.assign(base, { tipo: 'escrever', somenteLacuna: true, enunciado: `Complete (dica: ${w.pt}):`, resposta: [achada.txt] }));
+        }
+      }
+
+      // 4. A palavra dentro das regras das aulas, quando ela combina.
+      if (w.classe === 'adj') {
+        add({ id: pre + 'int', tema: 'auxiliares', f: ['int_aux'], partes: [['She', 'suj'], ['is', 'aux', 'Auxiliar (be)'], [w.en, 'comp']],
+          tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `She is ${w.en}.`, traducao: significado,
+          resposta: [`Is she ${w.en}?`], explicacao: 'A frase já tem AUX (is). Basta inverter: Is she ...?' });
+        add({ id: pre + 'neg', tema: 'auxiliares', f: ['neg_aux'], partes: [['They', 'suj'], ['are', 'aux', 'Auxiliar (be)'], [w.en, 'comp']],
+          tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: `They are ${w.en}.`, traducao: significado,
+          resposta: [`They are not ${w.en}.`], explicacao: 'Com AUX, o not vem logo depois dele: are not (aren\'t).' });
+        add({ id: pre + 'hp', tema: 'hipotese-passado', f: ['certeza'], partes: [['He', 'suj'], ['must', 'modal'], ['have', 'have'], ['___', 'part'], [w.en, 'comp']],
+          tipo: 'escolha', rotulo: 'Complete a frase', frase: `He must have ___ ${w.en}.`, traducao: significado,
+          opcoes: ['been', 'be', 'was', 'being'], resposta: 'been', explicacao: 'Depois de must have vem o particípio: be vira been.' });
+      } else if (w.classe === 'subst') {
+        add({ id: pre + 'int', tema: 'auxiliares', f: ['int_do_pres'], partes: [['They', 'suj'], ['have', 'vp', 'Verbo principal (ter)'], ['the ' + n, 'comp']],
+          tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `They have the ${n}.`, traducao: significado,
+          resposta: [`Do they have the ${n}?`], explicacao: 'Aqui have é o verbo principal (ter), não o auxiliar. Sem AUX, criamos o do: Do they have...?' });
+        add({ id: pre + 'hp', tema: 'hipotese-passado', f: ['certeza'],
+          partes: [['(it)', 'suj', 'Sujeito escondido'], ['Só pode', 'modal', 'Quase certeza'], ['ter', 'have'], ['sido', 'part'], [w.pt, 'comp']],
+          tipo: 'ordenar', rotulo: 'Monte a frase', traducao: `Só pode ter sido ${w.pt}! (${n})`,
+          resposta: `It must have been the ${n}!`, extras: ['has', 'be'], explicacao: 'must have + been: quase certeza sobre o passado.' });
+      } else if (w.classe === 'verbo' && !/\s/.test(v)) {
+        add({ id: pre + 'int', tema: 'auxiliares', f: ['int_do_pres'], partes: [['They', 'suj'], [v, 'vp']],
+          tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `They ${v}.`, traducao: significado,
+          resposta: [`Do they ${v}?`], explicacao: `Sem AUX, criamos o do: Do they ${v}?` });
+        add({ id: pre + 'neg', tema: 'auxiliares', f: ['neg_do_pres'], partes: [['We', 'suj'], [v, 'vp']],
+          tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: `We ${v}.`, traducao: significado,
+          resposta: [`We do not ${v}.`], explicacao: `Sem AUX, criamos o do antes do not: We do not (don't) ${v}.` });
+        if (w.passado) {
+          add({ id: pre + 'negp', tema: 'auxiliares', f: ['neg_do_past'], partes: [['She', 'suj'], [w.passado, 'vp', 'Verbo no passado']],
+            tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: `She ${w.passado}.`, traducao: significado,
+            resposta: [`She did not ${v}.`], explicacao: `No passado, use did not, e o verbo volta para a forma normal: ${w.passado} vira ${v}.` });
+        }
+        if (w.participio) {
+          const ops = unicos([w.participio, v, v.replace(/e$/, '') + 'ing', w.passado, 'has ' + w.participio, 'to ' + v]).slice(0, 4);
+          add({ id: pre + 'hp', tema: 'hipotese-passado', f: ['possib', 'participio'], partes: [['She', 'suj'], ['may', 'modal'], ['have', 'have'], ['___', 'part']],
+            tipo: 'escolha', rotulo: 'Complete a frase', frase: 'She may have ___.', traducao: `Talvez ela tenha... (${v} = ${w.pt})`,
+            opcoes: ops, resposta: w.participio, explicacao: `Depois de may have vem o particípio: ${v} vira ${w.participio}.` });
+        }
+      }
+    });
+    return (geradosCache = out);
+  }
+  const geradosDoTema = id => exerciciosDasPalavras().filter(e => e.tema === id);
+
   /* ---------------- menu ---------------- */
   const ICONES = {
     dashboard: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     lessons: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/>',
     practice: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+    words: '<path d="M3 18l4-12 4 12M4.4 14h5.2"/><path d="M14.5 10.5c.8-1 4.5-1.3 4.5 1.5v6M19 13.8c-3.2 0-4.6 1-4.6 2.3 0 1.1.9 1.9 2.1 1.9 1.4 0 2.5-1 2.5-2.4"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
   };
-  const ITENS = [['dashboard', 'Dashboard'], ['lessons', 'Lessons'], ['practice', 'Practice'], ['profile', 'Profile'], ['settings', 'Settings']];
+  const ITENS = [['dashboard', 'Dashboard'], ['lessons', 'Lessons'], ['practice', 'Practice'], ['words', 'Words'], ['profile', 'Profile'], ['settings', 'Settings']];
   $('#menu').innerHTML = ITENS.map(([id, nome]) =>
     `<a href="#/${id}" data-id="${id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[id]}</svg><span>${nome}</span></a>`).join('');
 
@@ -114,6 +228,182 @@
       <div><h3>Próxima aula</h3><div>O tema da sua próxima aula entra aqui.</div></div>
     </div>`;
 
+  function cartaoPalavras() {
+    const n = PAL.length, ex = exerciciosDasPalavras().length;
+    return `
+      <div class="cartao tema">
+        <div class="tema-topo">${ico('licoes', 'tema-ico')}<h3>My Words</h3></div>
+        <p>${n ? `${n} palavra(s) sua(s), em ${ex} exercício(s). Elas também aparecem nos temas, quando combinam com a regra.` : 'Cadastre as palavras novas que você aprender; o site cria exercícios com elas.'}</p>
+        <div class="acoes">${ex ? '<a class="btn pequeno" href="#/practice/vocab">Treinar</a>' : ''}<a class="btn ${ex ? 'claro ' : ''}pequeno" href="#/words">${n ? 'Ver palavras' : 'Cadastrar palavras'}</a></div>
+      </div>`;
+  }
+
+  // Lista em texto: uma palavra por linha. Serve para copiar, enviar ao Claude e importar em outro aparelho.
+  const CAMPOS_TXT = 'inglês = significado | tipo | passado | particípio | exemplo | tradução do exemplo';
+  const paraTexto = () => PAL.map(w => [`${w.en} = ${w.pt}`, CLASSES[w.classe] || '', w.passado || '', w.participio || '', w.exemplo || '', w.exemploPt || '']
+    .join(' | ').replace(/( \| )+$/, '')).join('\n');
+  function classeDeTexto(s) {
+    s = normalizar(s || '');
+    if (/^subst|^noun/.test(s)) return 'subst';
+    if (/^verb/.test(s)) return 'verbo';
+    if (/^adj/.test(s)) return 'adj';
+    return 'outro';
+  }
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  // Inclui ou atualiza (a mesma palavra em inglês não se repete).
+  function gravarPalavra(dados, idEdicao) {
+    const existente = PAL.find(w => w.id === idEdicao) || PAL.find(w => normalizar(w.en) === normalizar(dados.en));
+    if (existente) Object.assign(existente, dados);
+    else PAL.unshift(Object.assign({ id: novoId(), data: hoje() }, dados));
+  }
+
+  function paginaPalavras() {
+    let edicao = null, filtro = '';
+    conteudo.innerHTML = `
+      <div class="pagina">
+        <h1 class="titulo-ico">${ico('licoes')} My Words</h1>
+        <p class="sub">Palavras novas que você está aprendendo. O site cria exercícios de vocabulário com elas e as usa nos temas, quando combinam com a regra (adjetivos com be, verbos com do e com o particípio, substantivos com "It must have been...").</p>
+
+        <form class="cartao form-pal" id="form-pal" autocomplete="off">
+          <h2 class="secao" id="form-tit" style="margin:0">Nova palavra</h2>
+          <div class="campos">
+            <label>Palavra em inglês<input class="campo" id="p-en" required placeholder="ex.: tired"></label>
+            <label>Significado<input class="campo" id="p-pt" required placeholder="ex.: cansado"></label>
+            <label>Tipo<select class="campo" id="p-classe">${Object.entries(CLASSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+            <label class="so-verbo">Passado<input class="campo" id="p-passado" placeholder="ex.: bought"></label>
+            <label class="so-verbo">Particípio<input class="campo" id="p-participio" placeholder="ex.: bought"></label>
+            <label class="largo">Exemplo em inglês (opcional)<input class="campo" id="p-exemplo" placeholder="ex.: I was tired after the game."></label>
+            <label class="largo">Tradução do exemplo (opcional)<input class="campo" id="p-exemploPt" placeholder="ex.: Eu estava cansado depois do jogo."></label>
+          </div>
+          <p class="aviso so-verbo">Para verbos regulares, o passado e o particípio são preenchidos com -ed; confira se o verbo é irregular (buy: bought, bought).</p>
+          <div class="acoes"><button class="btn laranja" type="submit" id="p-salvar">Adicionar</button><button class="btn claro" type="button" id="p-cancelar" hidden>Cancelar</button></div>
+        </form>
+
+        <div class="cartao">
+          <div class="lista-topo">
+            <div><b id="pal-total"></b><p class="sub" style="margin:0" id="pal-ex"></p></div>
+            <a class="btn" id="pal-treinar" href="#/practice/vocab">Treinar minhas palavras</a>
+          </div>
+          <input class="campo" id="pal-busca" placeholder="Buscar palavra">
+          <div class="lista-pal" id="lista-pal"></div>
+        </div>
+
+        <div class="cartao">
+          <div class="linha-config">
+            <div><b>Copiar a lista</b><p>Envie ao Claude para que as próximas aulas usem as suas palavras, ou cole em outro aparelho. As palavras ficam salvas somente neste navegador.</p></div>
+            <button class="btn claro pequeno" id="pal-copiar">Copiar lista</button>
+          </div>
+          <div class="linha-config" style="display:grid">
+            <div><b>Colar uma lista</b><p>Uma palavra por linha, no formato: <code>${esc(CAMPOS_TXT)}</code>. Só "inglês = significado" já basta.</p></div>
+            <textarea class="campo" id="pal-importar" rows="4" placeholder="tired = cansado | Adjetivo&#10;buy = comprar | Verbo | bought | bought"></textarea>
+            <div><button class="btn claro pequeno" id="pal-importar-btn">Importar</button> <span class="aviso" id="pal-import-msg"></span></div>
+          </div>
+        </div>
+      </div>`;
+
+    const f = id => $('#' + id);
+    const campos = ['en', 'pt', 'classe', 'passado', 'participio', 'exemplo', 'exemploPt'];
+    const ajustarVerbo = () => {
+      const verbo = f('p-classe').value === 'verbo';
+      conteudo.querySelectorAll('.so-verbo').forEach(x => x.hidden = !verbo);
+      if (verbo) {
+        const r = regular(f('p-en').value.trim().replace(/^to\s+/i, ''));
+        if (!f('p-passado').value.trim()) f('p-passado').value = r;
+        if (!f('p-participio').value.trim()) f('p-participio').value = r;
+      }
+    };
+    f('p-classe').onchange = ajustarVerbo;
+    f('p-en').onblur = ajustarVerbo;
+    ajustarVerbo();
+
+    const limpar = () => {
+      edicao = null; f('form-pal').reset(); f('form-tit').textContent = 'Nova palavra';
+      f('p-salvar').textContent = 'Adicionar'; f('p-cancelar').hidden = true; ajustarVerbo();
+    };
+    f('p-cancelar').onclick = limpar;
+    f('form-pal').onsubmit = ev => {
+      ev.preventDefault();
+      const d = {};
+      campos.forEach(c => { d[c] = f('p-' + c).value.trim(); });
+      if (!d.en || !d.pt) return;
+      if (d.classe !== 'verbo') { d.passado = ''; d.participio = ''; }
+      gravarPalavra(d, edicao); salvarPal(); limpar(); desenhar(); f('p-en').focus();
+    };
+
+    function desenhar() {
+      const ex = exerciciosDasPalavras();
+      f('pal-total').textContent = PAL.length === 1 ? '1 palavra' : `${PAL.length} palavras`;
+      f('pal-ex').textContent = PAL.length
+        ? `${ex.length} exercício(s) criados com elas${PAL.length < 4 ? '. Com 4 palavras ou mais, entram também as perguntas de significado com alternativas.' : '.'}`
+        : 'Nenhuma palavra ainda.';
+      f('pal-treinar').hidden = !ex.length;
+      const lista = PAL.filter(w => !filtro || normalizar(w.en + ' ' + w.pt).includes(normalizar(filtro)));
+      f('lista-pal').innerHTML = lista.map(w => {
+        const meus = ex.filter(e => e.id.startsWith(`w-${w.id}-`));
+        const certos = meus.filter(e => P.acertos[e.id]).length;
+        const nosTemas = [...new Set(meus.filter(e => e.tema !== 'vocab').map(e => porId(e.tema).titulo))];
+        return `
+          <div class="item-pal">
+            <div class="item-txt">
+              <div><b class="en">${esc(w.en)}</b> <span class="pt">${esc(w.pt)}</span> <span class="chip">${esc(CLASSES[w.classe] || '')}</span></div>
+              ${w.classe === 'verbo' && (w.passado || w.participio) ? `<small>${esc(verboBase(w))} · ${esc(w.passado || '?')} · ${esc(w.participio || '?')}</small>` : ''}
+              ${w.exemplo ? `<small class="exemplo">${esc(w.exemplo)}${w.exemploPt ? ` <i>(${esc(w.exemploPt)})</i>` : ''}</small>` : ''}
+              <small class="uso">${certos}/${meus.length} exercícios acertados${nosTemas.length ? ` · aparece em ${esc(nosTemas.join(' e '))}` : ''}</small>
+            </div>
+            <div class="item-acoes">
+              <button class="btn claro pequeno" data-editar="${w.id}">Editar</button>
+              <button class="btn claro pequeno" data-remover="${w.id}" title="Remover">✕</button>
+            </div>
+          </div>`;
+      }).join('') || (PAL.length ? '<p class="sub">Nenhuma palavra encontrada.</p>' : '');
+    }
+
+    f('pal-busca').oninput = e => { filtro = e.target.value; desenhar(); };
+    f('lista-pal').onclick = ev => {
+      const ed = ev.target.closest('[data-editar]'), rm = ev.target.closest('[data-remover]');
+      if (ed) {
+        const w = PAL.find(x => x.id === ed.dataset.editar);
+        if (!w) return;
+        edicao = w.id;
+        campos.forEach(c => { f('p-' + c).value = w[c] || ''; });
+        f('form-tit').textContent = `Editar "${w.en}"`; f('p-salvar').textContent = 'Salvar'; f('p-cancelar').hidden = false;
+        ajustarVerbo(); f('form-pal').scrollIntoView({ behavior: 'smooth' }); f('p-en').focus();
+      } else if (rm) {
+        const w = PAL.find(x => x.id === rm.dataset.remover);
+        if (!w || !confirm(`Remover "${w.en}" e os exercícios criados com ela?`)) return;
+        PAL = PAL.filter(x => x !== w); salvarPal();
+        if (edicao === w.id) limpar();
+        desenhar();
+      }
+    };
+
+    f('pal-copiar').onclick = async () => {
+      const txt = paraTexto();
+      if (!txt) { f('pal-copiar').textContent = 'Lista vazia'; return; }
+      try { await navigator.clipboard.writeText(txt); f('pal-copiar').textContent = 'Copiada!'; }
+      catch (e) { f('pal-importar').value = txt; f('pal-importar').select(); f('pal-copiar').textContent = 'Selecione e copie abaixo'; }
+      setTimeout(() => { const b = $('#pal-copiar'); if (b) b.textContent = 'Copiar lista'; }, 2500);
+    };
+    f('pal-importar-btn').onclick = () => {
+      let ok = 0, ruins = 0;
+      f('pal-importar').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
+        const partes = l.split('|').map(s => s.trim());
+        const m = partes[0].match(/^(.+?)\s*[=:]\s*(.+)$/);
+        if (!m) { ruins++; return; }
+        const classe = classeDeTexto(partes[1]);
+        gravarPalavra({ en: m[1].trim(), pt: m[2].trim(), classe,
+          passado: classe === 'verbo' ? (partes[2] || '') : '', participio: classe === 'verbo' ? (partes[3] || '') : '',
+          exemplo: partes[4] || '', exemploPt: partes[5] || '' });
+        ok++;
+      });
+      if (ok) { salvarPal(); f('pal-importar').value = ''; desenhar(); }
+      f('pal-import-msg').textContent = `${ok} palavra(s) importada(s)${ruins ? `; ${ruins} linha(s) sem "=" ignorada(s)` : ''}.`;
+    };
+
+    desenhar();
+  }
+
   function paginaDashboard() {
     const ultimo = porId(P.ultimoTema);
     const erros = qtdErros();
@@ -136,7 +426,7 @@
         <h2 class="secao">Level</h2>
         ${seletorNivel()}
         <h2 class="secao">Continue Learning</h2>
-        <div class="grade">${TEMAS.map(t => cartaoTema(t, 'pratica')).join('')}</div>
+        <div class="grade">${TEMAS.map(t => cartaoTema(t, 'pratica')).join('')}${cartaoPalavras()}</div>
         ${cartaoBloqueado}
       </div>`;
   }
@@ -182,6 +472,7 @@
             <p>${erros ? `${erros} exercício(s) que você errou e ainda não acertou.` : 'Nenhum erro pendente. Muito bem!'}</p>
             <div class="acoes">${erros ? '<a class="btn pequeno" href="#/practice/review">Revisar</a>' : '<button class="btn pequeno" disabled>Revisar</button>'}</div>
           </div>
+          ${cartaoPalavras()}
         </div>
       </div>`;
   }
@@ -243,10 +534,14 @@
       titulo = 'Revisão de erros';
     } else if (modo === 'mix') {
       lista = todosExercicios(); titulo = 'Treino misto';
+    } else if (modo === 'vocab') {
+      lista = exerciciosDasPalavras(); titulo = 'My Words';
+      if (!lista.length) { location.hash = '#/words'; return; }
     } else {
       const t = porId(modo);
       if (!t) { location.hash = '#/practice'; return; }
-      lista = t.exercicios.map(e => Object.assign({ tema: t.id }, e)); titulo = t.titulo;
+      // Os exercícios do tema e os criados com as suas palavras que combinam com ele.
+      lista = t.exercicios.map(e => Object.assign({ tema: t.id }, e)).concat(geradosDoTema(t.id)); titulo = t.titulo;
       P.ultimoTema = t.id; salvar();
     }
     if (modo !== 'review') {
@@ -339,7 +634,7 @@
           <span class="nivel-chip ${P.nivel}">${NIVEIS[P.nivel].nome}</span>
         </div>
         <div class="cartao exercicio">
-          <div class="ex-rotulo">Exercise ${S.i + 1}: ${esc(e.rotulo)} <small>· ${esc((porId(e.tema) || {}).titulo || '')}</small></div>
+          <div class="ex-rotulo">Exercise ${S.i + 1}: ${esc(e.rotulo)} <small>· ${esc((porId(e.tema) || {}).titulo || '')}</small>${e.minha ? ` <span class="tag-palavra" title="Exercício criado com uma palavra sua">★ ${esc(e.palavra)}</span>` : ''}</div>
           ${e.enunciado ? `<div class="ex-enunciado">${esc(e.enunciado)}</div>` : ''}
           ${fraseHtml}
           ${e.traducao && !ehTraducao ? `<div class="traducao">${esc(e.traducao)}</div>` : ''}
@@ -475,6 +770,7 @@
     else if (pag === 'practice') arg ? iniciarSessao(arg) : paginaPratica();
     else if (pag === 'profile') paginaPerfil();
     else if (pag === 'settings') paginaConfig();
+    else if (pag === 'words') paginaPalavras();
     else { document.querySelector('#menu a[data-id="dashboard"]').classList.add('ativo'); paginaDashboard(); }
     window.scrollTo(0, 0);
   }
