@@ -16,6 +16,11 @@ No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques 
 - **Profile:** XP, dias seguidos, respostas, porcentagem de acertos e progresso por tema.
 - **Settings:** quantidade de exercícios por sessão e opção de apagar o progresso.
 
+Níveis (escolhidos no Dashboard, em Practice ou em Settings):
+- **Easy:** mostra as fórmulas da regra em cada exercício (5 XP por acerto).
+- **Medium:** sem dicas (10 XP).
+- **Hard:** sem dicas, e as lacunas de múltipla escolha passam a ser digitadas (15 XP).
+
 Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança.
 
 ## Temas atuais
@@ -27,7 +32,9 @@ Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança
 
 ## Como acrescentar um tema novo
 
-1. Copiar um arquivo de `js/temas/` com outro nome e alterar `id`, `titulo`, `icone`, `cor`, `resumo`, `licao` (HTML do resumo das regras) e `exercicios`.
+1. Copiar um arquivo de `js/temas/` com outro nome e alterar `id`, `titulo`, `icone`, `cor`, `resumo`, `licao` (HTML do resumo das regras), `formulas`, `formulasPadrao` e `exercicios`.
+   - `formulas`: textos do nível Easy, no formato `'NOME: explicação'`. Cada exercício escolhe as suas com `f: ['chave', ...]` (`f: []` não mostra nenhuma); sem `f`, valem as de `formulasPadrao`.
+   - Em lacunas de múltipla escolha com mais de uma resposta possível, `aceitas: [...]` lista as outras respostas válidas quando a lacuna é digitada (Hard).
 2. Incluir o arquivo em `index.html`, antes de `js/app.js`:
    `<script src="js/temas/novo-tema.js"></script>`
 

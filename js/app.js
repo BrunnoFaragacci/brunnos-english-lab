@@ -8,9 +8,15 @@
   const conteudo = $('#conteudo');
 
   /* ---------------- progresso ---------------- */
-  const padrao = () => ({ xp: 0, ultimoDia: null, sequencia: 0, acertos: {}, erros: {}, respondidas: 0, certas: 0, tamanhoSessao: 10, ultimoTema: null });
+  const padrao = () => ({ xp: 0, ultimoDia: null, sequencia: 0, acertos: {}, erros: {}, respondidas: 0, certas: 0, tamanhoSessao: 10, ultimoTema: null, nivel: 'medio' });
+  const NIVEIS = {
+    facil: { nome: 'Easy', desc: 'Mostra as fórmulas da regra', xp: 5 },
+    medio: { nome: 'Medium', desc: 'Sem dicas', xp: 10 },
+    dificil: { nome: 'Hard', desc: 'Sem dicas; lacunas digitadas', xp: 15 }
+  };
   let P;
   try { P = Object.assign(padrao(), JSON.parse(localStorage.getItem(CHAVE)) || {}); } catch (e) { P = padrao(); }
+  if (!NIVEIS[P.nivel]) P.nivel = 'medio';
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(P)); } catch (e) { /* modo privado */ } };
 
   const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -63,6 +69,24 @@
   $('#menu').innerHTML = ITENS.map(([id, nome]) =>
     `<a href="#/${id}" data-id="${id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[id]}</svg><span>${nome}</span></a>`).join('');
 
+  /* ---------------- seletor de nível ---------------- */
+  const seletorNivel = () => `
+    <div class="niveis" role="radiogroup" aria-label="Nível">
+      ${Object.entries(NIVEIS).map(([id, n]) => `
+        <button class="nivel ${id} ${P.nivel === id ? 'ativo' : ''}" role="radio" aria-checked="${P.nivel === id}" data-nivel="${id}">
+          <b>${n.nome}</b><span>${n.desc} · ${n.xp} XP</span>
+        </button>`).join('')}
+    </div>`;
+  // Um único ouvinte para todos os seletores da página.
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('.nivel[data-nivel]');
+    if (!b) return;
+    P.nivel = b.dataset.nivel; salvar();
+    document.querySelectorAll('.nivel[data-nivel]').forEach(x => {
+      const on = x.dataset.nivel === P.nivel; x.classList.toggle('ativo', on); x.setAttribute('aria-checked', on);
+    });
+  });
+
   /* ---------------- páginas ---------------- */
   function cartaoTema(t, destino) {
     const pct = pctTema(t);
@@ -103,6 +127,8 @@
             ${erros ? `<a class="btn claro" href="#/practice/review">Revisar erros (${erros})</a>` : ''}
           </div>
         </div>
+        <h2 class="secao">Level</h2>
+        ${seletorNivel()}
         <h2 class="secao">Continue Learning</h2>
         <div class="grade">${TEMAS.map(t => cartaoTema(t, 'pratica')).join('')}</div>
         ${cartaoBloqueado}
@@ -135,6 +161,9 @@
       <div class="pagina">
         <h1>Practice</h1>
         <p class="sub">Sessões de ${P.tamanhoSessao} exercícios. Os que você ainda não acertou aparecem primeiro.</p>
+        <h2 class="secao">Level</h2>
+        ${seletorNivel()}
+        <h2 class="secao">Temas</h2>
         <div class="grade">
           ${TEMAS.map(t => cartaoTema(t, 'pratica')).join('')}
           <div class="cartao tema">
@@ -176,6 +205,10 @@
       <div class="pagina">
         <h1>Settings</h1>
         <div class="cartao">
+          <div class="linha-config" style="display:grid">
+            <div><b>Nível</b><p>No Easy, as fórmulas da regra aparecem em cada exercício. No Hard, as lacunas são digitadas, sem alternativas.</p></div>
+            ${seletorNivel()}
+          </div>
           <div class="linha-config">
             <div><b>Exercícios por sessão</b><p>Quantidade de exercícios em cada prática.</p></div>
             <select class="campo" id="cfg-tam">${[5, 10, 15, 20].map(n => `<option ${n === P.tamanhoSessao ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -220,8 +253,28 @@
     mostrarExercicio();
   }
 
+  // No Hard, as lacunas de múltipla escolha passam a ser digitadas.
+  function adaptar(e) {
+    if (P.nivel === 'dificil' && e.tipo === 'escolha' && e.frase && e.frase.includes('___')) {
+      return Object.assign({}, e, { tipo: 'escrever', somenteLacuna: true, resposta: [e.resposta].concat(e.aceitas || []) });
+    }
+    return e;
+  }
+
+  function blocoFormulas(e) {
+    if (P.nivel !== 'facil') return '';
+    const t = porId(e.tema);
+    if (!t || !t.formulas) return '';
+    const chaves = e.f || t.formulasPadrao || Object.keys(t.formulas);
+    if (!chaves.length) return '';
+    return `<div class="formulas"><div class="formulas-tit">Fórmulas</div>${chaves.map(k => {
+      const txt = t.formulas[k] || ''; const i = txt.indexOf(':');
+      return `<div class="formula">${i > 0 ? `<b>${esc(txt.slice(0, i))}:</b>${esc(txt.slice(i + 1))}` : esc(txt)}</div>`;
+    }).join('')}</div>`;
+  }
+
   function mostrarExercicio() {
-    const e = S.lista[S.i];
+    const e = S.ex = adaptar(S.lista[S.i]);
     S.respondido = false; S.resposta = null; S.montagem = [];
     const pct = Math.round(100 * S.i / S.lista.length);
 
@@ -246,12 +299,14 @@
           <a class="icone-btn" href="#/practice" title="Sair">✕</a>
           <div class="barra"><i style="width:${pct}%"></i></div>
           <span class="cont">${S.i + 1}/${S.lista.length}</span>
+          <span class="nivel-chip ${P.nivel}">${NIVEIS[P.nivel].nome}</span>
         </div>
         <div class="cartao exercicio">
           <div class="ex-rotulo">Exercise ${S.i + 1}: ${esc(e.rotulo)} <small>· ${esc((porId(e.tema) || {}).titulo || '')}</small></div>
           ${e.enunciado ? `<div class="ex-enunciado">${esc(e.enunciado)}</div>` : ''}
           ${fraseHtml}
           ${e.traducao && !ehTraducao ? `<div class="traducao">${esc(e.traducao)}</div>` : ''}
+          ${blocoFormulas(e)}
           ${corpo}
           <div id="feedback"></div>
           <div class="acoes-ex"><button class="btn" id="btn-acao" disabled>Check Answer</button></div>
@@ -291,7 +346,8 @@
   }
 
   function verificar() {
-    const e = S.lista[S.i];
+    const e = S.ex;
+    const ganho = NIVEIS[P.nivel].xp;
     let dada, certo, correta;
     if (e.tipo === 'escolha') {
       dada = S.resposta; certo = dada === e.resposta; correta = e.resposta;
@@ -318,7 +374,7 @@
     S.respondido = true;
     P.respondidas++; marcarDia();
     if (certo) {
-      S.certas++; S.xp += 10; P.xp += 10; P.certas++;
+      S.certas++; S.xp += ganho; P.xp += ganho; P.certas++;
       P.acertos[e.id] = true; delete P.erros[e.id];
     } else {
       P.erros[e.id] = true;
@@ -327,7 +383,7 @@
 
     $('#feedback').innerHTML = `
       <div class="feedback ${certo ? 'certa' : 'errada'}">
-        <div class="titulo">${certo ? '✓ Correct answer! +10 XP' : '✕ Not quite.'}</div>
+        <div class="titulo">${certo ? `✓ Correct answer! +${ganho} XP` : '✕ Not quite.'}</div>
         ${certo ? '' : `<div>Resposta correta: <span class="resp">${esc(correta)}</span></div>`}
         ${e.explicacao ? `<div class="expl"><b>Explanation:</b> ${esc(e.explicacao)}</div>` : ''}
       </div>`;

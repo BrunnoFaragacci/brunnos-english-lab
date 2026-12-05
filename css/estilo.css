@@ -100,7 +100,8 @@ h2.secao { font-size: 18px; margin-bottom: -8px; }
 }
 .tema h3 { font-size: 18px; line-height: 1.25; }
 .tema p { color: var(--suave); font-size: 14px; }
-.tema .acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.tema { align-content: start; }
+.tema .acoes { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 
 .progresso { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--suave); font-weight: 600; }
 .barra { flex: 1; height: 8px; background: #e6ebf3; border-radius: 99px; overflow: hidden; }
@@ -208,6 +209,30 @@ h2.secao { font-size: 18px; margin-bottom: -8px; }
 .resultado .grande { font-size: 56px; }
 .resultado .nota { font-family: Poppins, sans-serif; font-size: 40px; font-weight: 700; color: var(--marinho); }
 
+/* ---------- níveis ---------- */
+.niveis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.nivel {
+  display: grid; gap: 2px; text-align: left; padding: 14px 16px; border-radius: 12px;
+  background: #fff; border: 2px solid var(--linha); box-shadow: var(--sombra); transition: border-color .15s, background .15s;
+}
+.nivel b { font-family: Poppins, sans-serif; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.nivel b::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.nivel span { color: var(--suave); font-size: 13px; }
+.nivel:hover { border-color: var(--c); }
+.nivel.ativo { border-color: var(--c); background: var(--c-claro); }
+.facil { --c: #1f9d6b; --c-claro: #e6f6ee; }
+.medio { --c: #f39c4a; --c-claro: #fff3e6; }
+.dificil { --c: #d9534f; --c-claro: #fdeceb; }
+.nivel-chip { font-family: Poppins, sans-serif; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--c-claro); color: var(--c); }
+
+.formulas { background: #eaf0f8; border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.formulas-tit { font-family: Poppins, sans-serif; font-size: 13px; font-weight: 600; color: var(--marinho-3); }
+.formula {
+  background: #fff; border: 1px solid #cfd8e6; border-radius: 6px; padding: 10px 14px;
+  font-size: 15px; line-height: 1.45; color: #2a3550;
+}
+.formula b { font-weight: 600; color: var(--marinho); }
+
 /* ---------- lições ---------- */
 .ficha { display: grid; gap: 14px; }
 .ficha h3 { font-size: 17px; color: var(--marinho); }
@@ -248,6 +273,10 @@ select.campo { width: auto; font-size: 15px; padding: 8px 12px; }
   .topo .rot { display: none; }
   .conteudo { border-radius: 20px 20px 0 0; padding: 20px 16px 96px; }
   .opcoes { grid-template-columns: 1fr; }
+  .niveis { gap: 8px; }
+  .nivel { padding: 10px; }
+  .nivel span { font-size: 12px; }
+  .formula { font-size: 14px; }
   .frase { font-size: 24px; }
   .pagina > h1, .boasvindas h1 { font-size: 22px; }
   .ficha table { font-size: 14px; }

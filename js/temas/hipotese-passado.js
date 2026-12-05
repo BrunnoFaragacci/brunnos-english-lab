@@ -7,6 +7,15 @@
   cor: '#dff3f3',
   resumo: 'subject + modal + have + participle · could have, may/might have, must have, can\'t have',
 
+  // Fórmulas mostradas no nível Easy. Cada exercício indica as suas em "f" (sem "f", vale formulasPadrao).
+  formulas: {
+    estrutura: 'STRUCTURE: subject + modal + have + participle.',
+    sentidos: 'MEANING: could / may / might have = possibility (talvez) · must have = certainty (só pode) · can\'t have = impossibility (não pode).',
+    have: 'ATTENTION: after the modal, "have" never changes (no "has" or "had"); the main verb goes to the participle.',
+    participio: 'PARTICIPLE: regular verbs + -ed (want → wanted). Irregular: be → been, go → gone, see → seen, get → gotten, forget → forgotten.'
+  },
+  formulasPadrao: ['estrutura', 'sentidos'],
+
   licao: `
     <h3>Estrutura</h3>
     <div class="regra"><b>subject + modal + present perfect</b> (have + verbo no particípio)</div>
@@ -44,7 +53,7 @@
   exercicios: [
     // ---- múltipla escolha ----
     { id: 'hp-e1', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'It ___ rained.', traducao: 'Talvez tenha chovido.',
-      opcoes: ['might have', 'must has', 'might had', 'can have'], resposta: 'might have',
+      opcoes: ['might have', 'must has', 'might had', 'can have'], resposta: 'might have', aceitas: ['may have', 'could have'],
       explicacao: '"might have rained" indica uma possibilidade no passado: modal + have + particípio.' },
     { id: 'hp-e2', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'It ___ been him!', traducao: 'Só pode ter sido ele!',
       opcoes: ['must have', 'might has', 'can\'t have', 'must had'], resposta: 'must have',
@@ -52,26 +61,26 @@
     { id: 'hp-e3', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'It ___ been her dream!', traducao: 'Não pode ter sido o sonho dela!',
       opcoes: ['can\'t have', 'must have', 'could have', 'can\'t has'], resposta: 'can\'t have',
       explicacao: '"can\'t have" indica que algo é impossível: não pode ter sido.' },
-    { id: 'hp-e4', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'She may have ___ a secret boyfriend.', traducao: 'Ela pode ter tido um namorado secreto.',
+    { id: 'hp-e4', f: ['estrutura', 'have'], tipo: 'escolha', rotulo: 'Complete a frase', frase: 'She may have ___ a secret boyfriend.', traducao: 'Ela pode ter tido um namorado secreto.',
       opcoes: ['had', 'have', 'has', 'having'], resposta: 'had',
       explicacao: 'Depois de "may have" vem o particípio: had.' },
-    { id: 'hp-e5', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'Somebody could have ___ her.', traducao: 'Alguém pode ter convidado ela.',
+    { id: 'hp-e5', f: ['estrutura', 'have'], tipo: 'escolha', rotulo: 'Complete a frase', frase: 'Somebody could have ___ her.', traducao: 'Alguém pode ter convidado ela.',
       opcoes: ['invited', 'invite', 'invites', 'inviting'], resposta: 'invited',
       explicacao: 'could have + particípio: invited.' },
     { id: 'hp-e6', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'GTA ___ leaked on Twitter.', traducao: 'O GTA pode ter vazado no Twitter.',
-      opcoes: ['could have', 'could has', 'could', 'can has'], resposta: 'could have',
+      opcoes: ['could have', 'could has', 'could', 'can has'], resposta: 'could have', aceitas: ['may have', 'might have'],
       explicacao: 'Possibilidade no passado: could have leaked.' },
-    { id: 'hp-e7', tipo: 'escolha', rotulo: 'Sentido', enunciado: 'Qual modal indica quase certeza sobre o passado?',
+    { id: 'hp-e7', f: ['sentidos'], tipo: 'escolha', rotulo: 'Sentido', enunciado: 'Qual modal indica quase certeza sobre o passado?',
       opcoes: ['must have', 'might have', 'could have', 'can\'t have'], resposta: 'must have',
       explicacao: 'must have = só pode / deve ter (certeza). may, might, could have = talvez. can\'t have = impossível.' },
-    { id: 'hp-e8', tipo: 'escolha', rotulo: 'Sentido', enunciado: 'Qual modal indica que algo é impossível no passado?',
+    { id: 'hp-e8', f: ['sentidos'], tipo: 'escolha', rotulo: 'Sentido', enunciado: 'Qual modal indica que algo é impossível no passado?',
       opcoes: ['can\'t have', 'must have', 'may have', 'could have'], resposta: 'can\'t have',
       explicacao: 'can\'t have = não pode ter (impossível).' },
-    { id: 'hp-e9', tipo: 'escolha', rotulo: 'Especule', enunciado: 'Why did Elisa choose California as a destination? Escolha a hipótese correta.',
+    { id: 'hp-e9', f: ['estrutura', 'have'], tipo: 'escolha', rotulo: 'Especule', enunciado: 'Why did Elisa choose California as a destination? Escolha a hipótese correta.',
       opcoes: ['She could have wanted to visit a friend.', 'She could wanted to visit a friend.', 'She could has wanted to visit a friend.', 'She could have want to visit a friend.'],
       resposta: 'She could have wanted to visit a friend.',
       explicacao: 'modal + have + particípio: could have wanted.' },
-    { id: 'hp-e10', tipo: 'escolha', rotulo: 'Especule', enunciado: 'Why did she want to go alone? Escolha a hipótese correta.',
+    { id: 'hp-e10', f: ['estrutura', 'have'], tipo: 'escolha', rotulo: 'Especule', enunciado: 'Why did she want to go alone? Escolha a hipótese correta.',
       opcoes: ['She might have wanted some privacy.', 'She might has wanted some privacy.', 'She might have wanting some privacy.', 'She might wanted have some privacy.'],
       resposta: 'She might have wanted some privacy.',
       explicacao: '"have" não muda depois do modal, e o verbo vai para o particípio.' },
@@ -81,17 +90,17 @@
       explicacao: 'Só ele tem a chave: há quase certeza → must have opened.' },
 
     // ---- completar (digitar o particípio) ----
-    { id: 'hp-c1', tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: want', frase: 'She could have ___ to visit a friend.',
+    { id: 'hp-c1', f: ['estrutura', 'participio'], tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: want', frase: 'She could have ___ to visit a friend.',
       resposta: ['wanted'], somenteLacuna: true, explicacao: 'want → wanted (regular).' },
-    { id: 'hp-c2', tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: be', frase: 'It must have ___ him.',
+    { id: 'hp-c2', f: ['estrutura', 'participio'], tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: be', frase: 'It must have ___ him.',
       resposta: ['been'], somenteLacuna: true, explicacao: 'be → been (irregular).' },
-    { id: 'hp-c3', tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: go', frase: 'They may have ___ to the beach.',
+    { id: 'hp-c3', f: ['estrutura', 'participio'], tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: go', frase: 'They may have ___ to the beach.',
       resposta: ['gone'], somenteLacuna: true, explicacao: 'go → gone (irregular).' },
-    { id: 'hp-c4', tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: forget', frase: 'He might have ___ the keys.',
+    { id: 'hp-c4', f: ['estrutura', 'participio'], tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: forget', frase: 'He might have ___ the keys.',
       resposta: ['forgotten'], somenteLacuna: true, explicacao: 'forget → forgotten (irregular).' },
-    { id: 'hp-c5', tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: see', frase: 'She can\'t have ___ the message.',
+    { id: 'hp-c5', f: ['estrutura', 'participio'], tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: see', frase: 'She can\'t have ___ the message.',
       resposta: ['seen'], somenteLacuna: true, explicacao: 'see → seen (irregular).' },
-    { id: 'hp-c6', tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: get', frase: 'She may have ___ sick.',
+    { id: 'hp-c6', f: ['estrutura', 'participio'], tipo: 'escrever', rotulo: 'Complete com o particípio', enunciado: 'Verbo: get', frase: 'She may have ___ sick.',
       resposta: ['gotten', 'got'], somenteLacuna: true, explicacao: 'get → gotten (inglês americano) ou got (britânico).' },
 
     // ---- traduzir ----
@@ -124,11 +133,11 @@
       resposta: ['They cannot have seen us.'], explicacao: 'Impossível → can\'t have seen.' },
 
     // ---- montar a frase ----
-    { id: 'hp-o1', tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Ela pode ter querido visitar uma amiga.',
+    { id: 'hp-o1', f: ['estrutura', 'have'], tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Ela pode ter querido visitar uma amiga.',
       resposta: 'She could have wanted to visit a friend.', extras: ['has'], explicacao: 'could have + wanted.' },
     { id: 'hp-o2', tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Não pode ter sido o sonho dela!',
       resposta: 'It can\'t have been her dream!', extras: ['be'], explicacao: 'can\'t have + been.' },
-    { id: 'hp-o3', tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Ela pode ter tido um namorado secreto.',
+    { id: 'hp-o3', f: ['estrutura', 'have'], tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Ela pode ter tido um namorado secreto.',
       resposta: 'She may have had a secret boyfriend.', extras: ['has'], explicacao: 'may have + had.' }
   ]
 });
