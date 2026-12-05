@@ -1,0 +1,51 @@
+# Brunno's English Lab
+
+Site de exercícios de inglês, feito com base nas aulas. Layout escolhido: o do Gemini (`layouts/layout-gemini.png`).
+
+## Como abrir
+
+Dê dois cliques em `index.html`. Não há instalação nem compilação. O progresso (XP, dias seguidos, acertos e erros) fica salvo somente no navegador em que o site for aberto.
+
+## Telas
+
+- **Dashboard:** continuar o último tema, treino misto, revisão de erros e os cartões dos temas com o progresso.
+- **Lessons:** o resumo das regras de cada aula.
+- **Practice:** sessões de exercícios por tema, treino misto e revisão de erros. Os exercícios ainda não acertados aparecem primeiro.
+- **Profile:** XP, dias seguidos, respostas, porcentagem de acertos e progresso por tema.
+- **Settings:** quantidade de exercícios por sessão e opção de apagar o progresso.
+
+Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança.
+
+## Temas atuais
+
+| Arquivo | Tema | Exercícios |
+|---|---|---|
+| `js/temas/auxiliares.js` | Auxiliary Foundations | 30 |
+| `js/temas/hipotese-passado.js` | Past Hypothesis | 29 |
+
+## Como acrescentar um tema novo
+
+1. Copiar um arquivo de `js/temas/` com outro nome e alterar `id`, `titulo`, `icone`, `cor`, `resumo`, `licao` (HTML do resumo das regras) e `exercicios`.
+2. Incluir o arquivo em `index.html`, antes de `js/app.js`:
+   `<script src="js/temas/novo-tema.js"></script>`
+
+Cada `id` de exercício precisa ser único, pois o progresso é guardado por ele.
+
+### Tipos de exercício
+
+```js
+// Múltipla escolha ("___" vira a lacuna destacada)
+{ id: 'x-1', tipo: 'escolha', rotulo: 'Complete a frase', frase: 'It ___ rained.', traducao: 'Talvez tenha chovido.',
+  opcoes: ['might have', 'must has', 'might had', 'can have'], resposta: 'might have', explicacao: '...' }
+
+// Resposta digitada (transformar, traduzir, completar). Lista com as respostas aceitas.
+{ id: 'x-2', tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: 'He lives in Santos.',
+  resposta: ['He does not live in Santos.'], explicacao: '...' }
+// Para digitar só a palavra da lacuna, acrescentar  somenteLacuna: true
+
+// Montar a frase com blocos ("extras" são blocos que sobram, para confundir)
+{ id: 'x-3', tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Ele mora em Santos?',
+  resposta: 'Does he live in Santos?', extras: ['lives'], explicacao: '...' }
+```
+
+Na correção das respostas digitadas não contam maiúsculas, pontuação e contrações: `doesn't` = `does not`, `can't` = `cannot`, `could've` = `could have`. Por isso, basta registrar uma forma de cada resposta.
