@@ -225,17 +225,50 @@ h2.secao { font-size: 18px; margin-bottom: -8px; }
 .dificil { --c: #d9534f; --c-claro: #fdeceb; }
 .nivel-chip { font-family: Poppins, sans-serif; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--c-claro); color: var(--c); }
 
-.formulas { background: #eaf0f8; border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.formulas { background: #eaf0f8; border-radius: 14px; padding: 14px; display: grid; gap: 16px; }
+.ajuda-sec { display: grid; gap: 8px; }
 .formulas-tit { font-family: Poppins, sans-serif; font-size: 13px; font-weight: 600; color: var(--marinho-3); display: flex; align-items: center; gap: 6px; }
 .formulas-tit img { width: 24px; height: 24px; }
 .titulo-ico { display: flex; align-items: center; gap: 12px; }
 h1.titulo-ico img { width: 52px; height: 52px; }
 span.titulo-ico img { width: 26px; height: 26px; }
 .formula {
-  background: #fff; border: 1px solid #cfd8e6; border-radius: 6px; padding: 10px 14px;
-  font-size: 15px; line-height: 1.45; color: #2a3550;
+  background: #fff; border: 1px solid #cfd8e6; border-radius: 10px; padding: 12px 14px;
+  font-size: 15px; line-height: 1.45; color: #2a3550; display: grid; gap: 10px;
 }
-.formula b { font-weight: 600; color: var(--marinho); }
+.formula-tit { font-family: Poppins, sans-serif; font-weight: 600; font-size: 15px; color: var(--marinho); }
+.formula-dica { font-size: 14px; color: #3b4763; }
+.formula-ex { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--suave); }
+.formula-ex > span { padding-top: 6px; font-weight: 600; }
+
+/* Partes da frase: cada papel tem uma cor */
+.p-suj   { --pc: #2f6fe4; --pf: #e6efff; }
+.p-aux   { --pc: #d9741c; --pf: #fff0e0; }
+.p-neg   { --pc: #d9534f; --pf: #fdeceb; }
+.p-vp    { --pc: #138a87; --pf: #ddf4f3; }
+.p-modal { --pc: #7b4fd1; --pf: #efe8fd; }
+.p-have  { --pc: #b7791f; --pf: #fdf3dc; }
+.p-part  { --pc: #1f9d6b; --pf: #e3f5ec; }
+.p-comp  { --pc: #5d6880; --pf: #eef1f6; }
+.p-pont  { --pc: #5d6880; --pf: transparent; }
+
+.partes { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.parte { display: grid; justify-items: center; gap: 3px; }
+.parte .txt {
+  font-family: Poppins, sans-serif; font-weight: 600; font-size: 16px; color: var(--pc);
+  background: var(--pf); border: 1.5px solid var(--pc); border-radius: 8px; padding: 3px 10px; white-space: nowrap;
+}
+.parte small { font-size: 11px; font-weight: 600; color: var(--pc); text-align: center; line-height: 1.2; max-width: 110px; }
+.p-pont .txt { border-color: transparent; padding: 3px 0; }
+.formula-ex .parte .txt { font-size: 14px; padding: 2px 8px; }
+
+.blocos-formula { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bloco-f {
+  font-family: Poppins, sans-serif; font-weight: 600; font-size: 14px; color: #fff;
+  background: var(--pc); border-radius: 8px; padding: 6px 12px;
+}
+.bloco-f.p-pont { background: none; color: var(--pc); padding: 6px 2px; font-size: 18px; }
+.mais { font-weight: 700; color: var(--suave); }
 
 /* ---------- lições ---------- */
 .ficha { display: grid; gap: 14px; }

@@ -17,7 +17,7 @@ No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques 
 - **Settings:** quantidade de exercícios por sessão e opção de apagar o progresso.
 
 Níveis (escolhidos no Dashboard, em Practice ou em Settings):
-- **Easy:** mostra as fórmulas da regra em cada exercício (5 XP por acerto).
+- **Easy:** divide a frase do exercício em partes coloridas (sujeito, auxiliar, negação, verbo principal, modal, have, particípio, complemento) e mostra a fórmula em blocos, com uma dica em português e um exemplo (5 XP por acerto).
 - **Medium:** sem dicas (10 XP).
 - **Hard:** sem dicas, e as lacunas de múltipla escolha passam a ser digitadas (15 XP).
 
@@ -33,7 +33,9 @@ Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança
 ## Como acrescentar um tema novo
 
 1. Copiar um arquivo de `js/temas/` com outro nome e alterar `id`, `titulo`, `icone`, `cor`, `resumo`, `licao` (HTML do resumo das regras), `formulas`, `formulasPadrao` e `exercicios`.
-   - `formulas`: textos do nível Easy, no formato `'NOME: explicação'`. Cada exercício escolhe as suas com `f: ['chave', ...]` (`f: []` não mostra nenhuma); sem `f`, valem as de `formulasPadrao`.
+   - `formulas`: fórmulas do nível Easy. Cada uma tem `titulo`, `blocos` (pedaços da fórmula com o papel de cada um), `dica` e `exemplo`. Cada exercício escolhe as suas com `f: ['chave', ...]` (`f: []` não mostra nenhuma); sem `f`, valem as de `formulasPadrao`.
+   - `partes` (opcional, em cada exercício): a frase mostrada, dividida em pedaços com o papel de cada um, como `[['He', 'suj'], ['lives', 'vp'], ['in Santos', 'comp']]`. Um terceiro item troca o nome mostrado embaixo: `['is', 'aux', 'Auxiliar (be)']`.
+   - Papéis disponíveis (cada um com a sua cor): `suj`, `aux`, `neg`, `vp`, `modal`, `have`, `part`, `comp` e `pont` (pontuação, sem nome).
    - Em lacunas de múltipla escolha com mais de uma resposta possível, `aceitas: [...]` lista as outras respostas válidas quando a lacuna é digitada (Hard).
 2. Incluir o arquivo em `index.html`, antes de `js/app.js`:
    `<script src="js/temas/novo-tema.js"></script>`

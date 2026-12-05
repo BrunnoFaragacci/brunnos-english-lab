@@ -10,7 +10,7 @@
   /* ---------------- progresso ---------------- */
   const padrao = () => ({ xp: 0, ultimoDia: null, sequencia: 0, acertos: {}, erros: {}, respondidas: 0, certas: 0, tamanhoSessao: 10, ultimoTema: null, nivel: 'medio' });
   const NIVEIS = {
-    facil: { nome: 'Easy', desc: 'Mostra as fórmulas da regra', xp: 5 },
+    facil: { nome: 'Easy', desc: 'Mostra a fórmula e as partes da frase', xp: 5 },
     medio: { nome: 'Medium', desc: 'Sem dicas', xp: 10 },
     dificil: { nome: 'Hard', desc: 'Sem dicas; lacunas digitadas', xp: 15 }
   };
@@ -267,16 +267,47 @@
     return e;
   }
 
+  // Nomes das partes da frase (cada uma tem a sua cor no CSS: .p-suj, .p-aux...).
+  const PAPEIS = { suj: 'Sujeito', aux: 'Auxiliar', neg: 'Negação', vp: 'Verbo principal', modal: 'Modal', have: 'have', part: 'Particípio', comp: 'Complemento', pont: '' };
+
+  // Frase dividida: cada pedaço com o nome embaixo. Ex.: [['He','suj'], ['lives','vp']]
+  const chips = partes => `<div class="partes">${partes.map(([txt, papel, nome]) => papel === 'pont'
+    ? `<span class="parte p-pont"><span class="txt">${esc(txt)}</span></span>`
+    : `<span class="parte p-${papel}"><span class="txt">${esc(txt)}</span><small>${esc(nome || PAPEIS[papel] || '')}</small></span>`).join('')}</div>`;
+
+  // Fórmula em blocos coloridos ligados por "+".
+  const blocos = bl => `<div class="blocos-formula">${bl.map(([txt, papel], i) => {
+    const sep = i && papel !== 'pont' ? '<span class="mais">+</span>' : '';
+    return `${sep}<span class="bloco-f p-${papel}">${esc(txt)}</span>`;
+  }).join('')}</div>`;
+
   function blocoFormulas(e) {
     if (P.nivel !== 'facil') return '';
     const t = porId(e.tema);
     if (!t || !t.formulas) return '';
     const chaves = e.f || t.formulasPadrao || Object.keys(t.formulas);
-    if (!chaves.length) return '';
-    return `<div class="formulas"><div class="formulas-tit"><img class="ico" src="imagens/icones/formulas.webp" alt="">Fórmulas</div>${chaves.map(k => {
-      const txt = t.formulas[k] || ''; const i = txt.indexOf(':');
-      return `<div class="formula">${i > 0 ? `<b>${esc(txt.slice(0, i))}:</b>${esc(txt.slice(i + 1))}` : esc(txt)}</div>`;
-    }).join('')}</div>`;
+    const partes = e.partes ? `
+      <div class="ajuda-sec">
+        <div class="formulas-tit">Partes da frase</div>
+        ${chips(e.partes)}
+      </div>` : '';
+    const formulas = chaves.map(k => {
+      const f = t.formulas[k];
+      if (!f) return '';
+      if (typeof f === 'string') return `<div class="formula">${esc(f)}</div>`;
+      return `
+        <div class="formula">
+          <div class="formula-tit">${esc(f.titulo)}</div>
+          ${blocos(f.blocos)}
+          <p class="formula-dica">${esc(f.dica)}</p>
+          ${f.exemplo ? `<div class="formula-ex"><span>Exemplo:</span>${chips(f.exemplo)}</div>` : ''}
+        </div>`;
+    }).join('');
+    if (!partes && !formulas) return '';
+    return `<div class="formulas">
+      ${partes}
+      ${formulas ? `<div class="ajuda-sec"><div class="formulas-tit"><img class="ico" src="imagens/icones/formulas.webp" alt="">Fórmula</div>${formulas}</div>` : ''}
+    </div>`;
   }
 
   function mostrarExercicio() {
