@@ -2,9 +2,11 @@
 
 Site de exercícios de inglês, feito com base nas aulas. Layout escolhido: o do Gemini (`layouts/layout-gemini.png`).
 
+**Acesse:** https://brunnofaragacci.github.io/brunnos-english-lab/
+
 ## Como abrir
 
-Dê dois cliques em `index.html`. Não há instalação nem compilação. O progresso (XP, dias seguidos, acertos e erros) fica salvo somente no navegador em que o site for aberto.
+No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques em `index.html`. Não há instalação nem compilação. O progresso (XP, dias seguidos, acertos e erros) fica salvo somente no navegador em que o site for aberto.
 
 ## Telas
 
@@ -30,6 +32,8 @@ Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança
    `<script src="js/temas/novo-tema.js"></script>`
 
 Cada `id` de exercício precisa ser único, pois o progresso é guardado por ele.
+
+Para atualizar o site publicado: `git add -A`, `git commit` e `git push`. O GitHub Pages publica em cerca de um minuto. A pasta `layouts/` (propostas de layout) não é enviada.
 
 ### Tipos de exercício
 
