@@ -17,7 +17,8 @@
   let P;
   try { P = Object.assign(padrao(), JSON.parse(localStorage.getItem(CHAVE)) || {}); } catch (e) { P = padrao(); }
   if (!NIVEIS[P.nivel]) P.nivel = 'medio';
-  const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(P)); } catch (e) { /* modo privado */ } };
+  const gravarProgresso = () => { try { localStorage.setItem(CHAVE, JSON.stringify(P)); } catch (e) { /* modo privado */ } };
+  const salvar = () => { P.mod = Date.now(); gravarProgresso(); agendarSync(); };
 
   const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -60,7 +61,7 @@
   }) : null;
   let USUARIO = null;
   let estadoSync = { txt: '', erro: false };
-  let aoSincronizar = null; // a página Words redesenha a lista e o cartão da conta
+  let aoSincronizar = null; // a página aberta (Words ou Account) se redesenha após sincronizar
   try { localStorage.removeItem('bel-sync'); } catch (e) { /* versão anterior, com código */ }
 
   // Junta as duas listas: em cada palavra vale a versão alterada por último (inclusive remoções).
@@ -78,8 +79,27 @@
     REMOV = [...mapa.values()].filter(x => x.removido);
   }
 
+  // Progresso de dois aparelhos: XP e contagens ficam com o maior valor, os acertos se somam,
+  // e o resto (erros, nível, dias seguidos) vem do aparelho usado por último.
+  function mesclarProgresso(r) {
+    if (!r || !r.mod) return;
+    const local = P;
+    const novo = (r.mod || 0) > (local.mod || 0) ? r : local, velho = novo === r ? local : r;
+    // "Apagar progresso" depois da última atividade do outro aparelho: vale só o zerado.
+    if ((novo.zerado || 0) > (velho.mod || 0)) { P = Object.assign(padrao(), novo); return; }
+    const m = Object.assign(padrao(), novo);
+    m.xp = Math.max(local.xp || 0, r.xp || 0);
+    m.respondidas = Math.max(local.respondidas || 0, r.respondidas || 0);
+    m.certas = Math.max(local.certas || 0, r.certas || 0);
+    m.acertos = Object.assign({}, velho.acertos, novo.acertos);
+    if ((velho.ultimoDia || '') > (novo.ultimoDia || '')) { m.ultimoDia = velho.ultimoDia; m.sequencia = velho.sequencia; }
+    else if (velho.ultimoDia === novo.ultimoDia) m.sequencia = Math.max(velho.sequencia || 0, novo.sequencia || 0);
+    m.mod = Math.max(local.mod || 0, r.mod || 0);
+    P = m;
+  }
+
   let syncTimer = null, sincronizando = false, pendente = false;
-  const agendarSync = () => { if (!USUARIO) return; clearTimeout(syncTimer); syncTimer = setTimeout(sincronizar, 700); };
+  const agendarSync = () => { if (!USUARIO) return; clearTimeout(syncTimer); syncTimer = setTimeout(sincronizar, 1500); };
   const avisar = () => { if (aoSincronizar) aoSincronizar(); };
   async function sincronizar() {
     if (!sb || !USUARIO) return true;
@@ -88,11 +108,12 @@
     estadoSync = { txt: 'Sincronizando...', erro: false }; avisar();
     let ok = true;
     try {
-      const r = await sb.from('palavras_conta').select('palavras').maybeSingle();
+      const r = await sb.from('palavras_conta').select('palavras, progresso').maybeSingle();
       if (r.error) throw r.error;
       mesclar(r.data ? r.data.palavras : []);
-      salvarLocal();
-      const w = await sb.from('palavras_conta').upsert({ user_id: USUARIO.id, palavras: PAL.concat(REMOV), atualizado: new Date().toISOString() });
+      mesclarProgresso(r.data ? r.data.progresso : null);
+      salvarLocal(); gravarProgresso(); atualizarTopo();
+      const w = await sb.from('palavras_conta').upsert({ user_id: USUARIO.id, palavras: PAL.concat(REMOV), progresso: P, atualizado: new Date().toISOString() });
       if (w.error) throw w.error;
       estadoSync = { txt: 'Salvo na sua conta às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.', erro: false };
     } catch (e) {
@@ -113,17 +134,30 @@
     sb.auth.onAuthStateChange((evento, sessao) => {
       const antes = USUARIO && USUARIO.id;
       USUARIO = sessao ? sessao.user : null;
-      if (evento === 'PASSWORD_RECOVERY') { recuperandoSenha = true; location.hash = '#/words'; }
+      if (evento === 'PASSWORD_RECOVERY') { recuperandoSenha = true; location.hash = '#/account'; }
       if (USUARIO && USUARIO.id !== antes) setTimeout(sincronizar, 0);
       atualizarConta(); avisar();
+      // Dashboard, Profile e Settings mostram textos diferentes com e sem conta.
+      if (USUARIO && USUARIO.id === antes) return;
+      const pag = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
+      if (['dashboard', 'profile', 'settings'].includes(pag)) rota();
     });
   }
-  // Mostra o primeiro nome do e-mail no topo ("Hi, brunno").
+  const nomeConta = () => {
+    const n = USUARIO && USUARIO.email ? USUARIO.email.split('@')[0].split(/[._-]/)[0].replace(/\d+$/, '') : '';
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'Brunno';
+  };
+  // Topo: saudação e botão da conta ("Entrar" ou a inicial do nome).
   function atualizarConta() {
     const el = document.querySelector('.saudacao');
-    if (!el) return;
-    const nome = USUARIO && USUARIO.email ? USUARIO.email.split('@')[0].split(/[._-]/)[0] : 'Brunno';
-    el.textContent = 'Hi, ' + nome.charAt(0).toUpperCase() + nome.slice(1);
+    if (el) el.textContent = 'Hi, ' + nomeConta();
+    const b = document.getElementById('conta-btn');
+    if (!b) return;
+    b.classList.toggle('logado', !!USUARIO);
+    b.title = USUARIO ? 'Minha conta: ' + USUARIO.email : 'Entrar ou criar conta';
+    b.innerHTML = USUARIO
+      ? `<span class="avatar">${nomeConta().charAt(0)}</span><span class="rot">Conta</span>`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Entrar</span>`;
   }
   const CLASSES = { subst: 'Substantivo', verbo: 'Verbo', adj: 'Adjetivo', outro: 'Expressão / outra' };
   const TEMA_VOCAB = { id: 'vocab', titulo: 'My Words', icone: 'licoes' };
@@ -453,7 +487,7 @@
           </div>
         </form>
 
-        <div class="cartao sync" id="sync"></div>
+        <div class="aviso-conta" id="aviso-conta"></div>
 
         <div class="cartao">
           <div class="lista-topo">
@@ -621,74 +655,118 @@
       msg.textContent = `${ok} palavra(s) incluída(s).${falhas.length ? ` Não foi possível buscar ${falhas.length}; elas ficaram no campo para tentar de novo.` : ''}`;
     };
 
-    const TRADUZ_ERRO = m => {
-      m = String(m || '');
-      if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
-      if (/Email not confirmed/i.test(m)) return 'Confirme o seu e-mail primeiro: abra o link que enviamos e depois entre aqui.';
-      if (/already registered|already been registered/i.test(m)) return 'Esse e-mail já tem conta. Use "Entrar".';
-      if (/Password should be at least/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
-      if (/rate limit|too many/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
-      if (/valid email|invalid format/i.test(m)) return 'Digite um e-mail válido.';
-      if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Sem conexão com a internet.';
-      return m;
-    };
-    let modoConta = 'entrar';
-    function desenharSync() {
-      const el = $('#sync');
+    function desenharAviso() {
+      const el = $('#aviso-conta');
       if (!el) return;
-      if (!sb) { el.innerHTML = '<b>Minha conta</b><p class="aviso erro">Não foi possível carregar o sistema de contas (sem internet?).</p>'; return; }
+      el.className = 'aviso-conta' + (USUARIO ? (estadoSync.erro ? ' erro' : ' ok') : '');
+      el.innerHTML = USUARIO
+        ? esc(estadoSync.txt || 'As palavras ficam salvas na sua conta.')
+        : 'As palavras estão só neste navegador. <a href="#/account">Entre ou crie uma conta</a> para salvá-las, junto com o seu progresso.';
+    }
+    aoSincronizar = () => { if (!$('#lista-pal')) return; desenhar(); desenharAviso(); };
+
+    desenhar();
+    desenharAviso();
+    sincronizar();
+  }
+
+  /* ---------------- conta ---------------- */
+  const TRADUZ_ERRO = m => {
+    m = String(m || '');
+    if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+    if (/Email not confirmed/i.test(m)) return 'Confirme o seu e-mail primeiro: abra o link que enviamos e depois entre aqui.';
+    if (/already registered|already been registered/i.test(m)) return 'Esse e-mail já tem conta. Use "Entrar".';
+    if (/Password should be at least/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
+    if (/rate limit|too many/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+    if (/valid email|invalid format/i.test(m)) return 'Digite um e-mail válido.';
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Sem conexão com a internet.';
+    return m;
+  };
+  let modoConta = 'entrar';
+
+  function paginaConta() {
+    conteudo.innerHTML = `<div class="pagina"><div class="conta-pagina" id="conta"></div></div>`;
+    const el = $('#conta');
+    aoSincronizar = () => { if ($('#conta')) desenharConta(); };
+    function desenharConta() {
+      if (!sb) {
+        el.innerHTML = `<div class="cartao conta-cartao"><h1>Account</h1><p class="aviso erro">Não foi possível carregar o sistema de contas. Verifique a internet e recarregue a página.</p></div>`;
+        return;
+      }
       if (USUARIO && recuperandoSenha) {
         el.innerHTML = `
-          <div class="sync-tit"><b>Nova senha</b></div>
-          <form class="conta-form" id="conta-nova" autocomplete="on">
-            <label>Nova senha<input class="campo" type="password" id="c-nova" minlength="6" required autocomplete="new-password"></label>
-            <button class="btn laranja" type="submit">Salvar nova senha</button>
-            <p class="aviso" id="c-msg"></p>
-          </form>`;
+          <div class="cartao conta-cartao">
+            <h1>Nova senha</h1>
+            <form class="conta-form" id="conta-nova" autocomplete="on">
+              <label>Nova senha (mínimo de 6 caracteres)<input class="campo" type="password" id="c-nova" minlength="6" required autocomplete="new-password"></label>
+              <button class="btn laranja" type="submit">Salvar nova senha</button>
+              <p class="aviso" id="c-msg"></p>
+            </form>
+          </div>`;
         $('#conta-nova').onsubmit = async ev => {
           ev.preventDefault();
           const { error } = await sb.auth.updateUser({ password: $('#c-nova').value });
           if (error) { $('#c-msg').textContent = TRADUZ_ERRO(error.message); $('#c-msg').classList.add('erro'); return; }
-          recuperandoSenha = false; desenharSync();
+          recuperandoSenha = false; desenharConta();
         };
         return;
       }
       if (USUARIO) {
+        const acertados = Object.keys(P.acertos).length;
         el.innerHTML = `
-          <div class="sync-tit"><b>Minha conta</b><span class="sync-estado ${estadoSync.erro ? 'erro' : 'on'}">${estadoSync.erro ? 'Sem conexão' : 'Conectado'}</span></div>
-          <p>Entrou como <b>${esc(USUARIO.email || '')}</b>. As palavras ficam salvas na sua conta e aparecem em qualquer navegador em que você entrar.</p>
-          <p class="aviso ${estadoSync.erro ? 'erro' : ''}">${esc(estadoSync.txt || '')}</p>
-          <div class="acoes">
-            <button class="btn claro pequeno" id="conta-sync">Sincronizar agora</button>
-            <button class="btn claro pequeno" id="conta-sair">Sair</button>
+          <div class="cartao conta-cartao">
+            <div class="conta-perfil">
+              <span class="avatar grande-av">${esc(nomeConta().charAt(0))}</span>
+              <div><h1>${esc(nomeConta())}</h1><div class="sub">${esc(USUARIO.email || '')}</div></div>
+            </div>
+            <div class="conta-salvo">
+              <div><b>${PAL.length}</b><span>palavras</span></div>
+              <div><b>${P.xp.toLocaleString('en-US')}</b><span>XP</span></div>
+              <div><b>${acertados}</b><span>exercícios acertados</span></div>
+              <div><b>${sequenciaAtual()}</b><span>dias seguidos</span></div>
+            </div>
+            <p class="aviso-conta ${estadoSync.erro ? 'erro' : 'ok'}">${esc(estadoSync.txt || 'Palavras e progresso ficam salvos na sua conta.')}</p>
+            <p class="sub">Entre com este e-mail em qualquer navegador ou aparelho para continuar de onde parou.</p>
+            <div class="acoes">
+              <button class="btn claro pequeno" id="conta-sync">Sincronizar agora</button>
+              <button class="btn claro pequeno" id="conta-sair">Sair</button>
+            </div>
           </div>`;
         $('#conta-sync').onclick = () => sincronizar();
         $('#conta-sair').onclick = async () => {
           const ok = await sincronizar();
           if (!ok && !confirm('Não foi possível salvar as últimas mudanças na conta. Sair mesmo assim? Elas serão perdidas.')) return;
-          if (ok && !confirm('Sair da conta neste navegador? As palavras continuam salvas na sua conta e saem deste navegador.')) return;
+          if (ok && !confirm('Sair da conta neste navegador? Palavras e progresso continuam salvos na conta e saem deste navegador.')) return;
           await sb.auth.signOut();
-          PAL = []; REMOV = []; salvarLocal(); estadoSync = { txt: '', erro: false };
-          desenhar(); desenharSync();
+          PAL = []; REMOV = []; salvarLocal();
+          P = padrao(); gravarProgresso(); atualizarTopo();
+          estadoSync = { txt: '', erro: false };
+          desenharConta();
         };
         return;
       }
       const criar = modoConta === 'criar';
       el.innerHTML = `
-        <div class="sync-tit"><b>Minha conta</b><span class="sync-estado off">Não conectado</span></div>
-        <p>${PAL.length ? 'As palavras estão só neste navegador. ' : ''}Entre na sua conta (ou crie uma) para salvar as palavras e vê-las em qualquer navegador ou aparelho.</p>
-        <div class="abas-conta">
-          <button class="${criar ? '' : 'ativa'}" data-modo="entrar" type="button">Entrar</button>
-          <button class="${criar ? 'ativa' : ''}" data-modo="criar" type="button">Criar conta</button>
-        </div>
-        <form class="conta-form" id="conta-form" autocomplete="on">
-          <label>E-mail<input class="campo" type="email" id="c-email" required autocomplete="email" autocapitalize="off" spellcheck="false"></label>
-          <label>Senha${criar ? ' (mínimo de 6 caracteres)' : ''}<input class="campo" type="password" id="c-senha" minlength="6" required autocomplete="${criar ? 'new-password' : 'current-password'}"></label>
-          <button class="btn laranja" type="submit" id="c-btn">${criar ? 'Criar conta' : 'Entrar'}</button>
-          ${criar ? '' : '<button class="link" type="button" id="c-esqueci">Esqueci a senha</button>'}
-          <p class="aviso" id="c-msg"></p>
-        </form>`;
-      el.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { modoConta = b.dataset.modo; desenharSync(); });
+        <div class="cartao conta-cartao">
+          <div class="conta-cab">
+            <img class="conta-logo" src="imagens/icones/logo.webp" alt="">
+            <h1>${criar ? 'Criar conta' : 'Entrar'}</h1>
+            <p class="sub">Salve as suas palavras e o seu progresso (XP, dias seguidos, acertos) e continue de qualquer navegador ou aparelho.</p>
+          </div>
+          <div class="abas-conta">
+            <button class="${criar ? '' : 'ativa'}" data-modo="entrar" type="button">Entrar</button>
+            <button class="${criar ? 'ativa' : ''}" data-modo="criar" type="button">Criar conta</button>
+          </div>
+          <form class="conta-form" id="conta-form" autocomplete="on">
+            <label>E-mail<input class="campo" type="email" id="c-email" required autocomplete="email" autocapitalize="off" spellcheck="false"></label>
+            <label>Senha${criar ? ' (mínimo de 6 caracteres)' : ''}<input class="campo" type="password" id="c-senha" minlength="6" required autocomplete="${criar ? 'new-password' : 'current-password'}"></label>
+            <button class="btn laranja" type="submit" id="c-btn">${criar ? 'Criar conta' : 'Entrar'}</button>
+            ${criar ? '' : '<button class="link" type="button" id="c-esqueci">Esqueci a senha</button>'}
+            <p class="aviso" id="c-msg"></p>
+          </form>
+          ${PAL.length || P.xp ? '<p class="aviso">O que você já fez neste navegador vai junto para a conta.</p>' : ''}
+        </div>`;
+      el.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { modoConta = b.dataset.modo; desenharConta(); });
       const msg = (t, erro) => { $('#c-msg').textContent = t; $('#c-msg').classList.toggle('erro', !!erro); };
       const voltar = location.origin + location.pathname;
       $('#conta-form').onsubmit = async ev => {
@@ -701,9 +779,9 @@
             if (error) throw error;
             if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('already registered');
             if (!data.session) {
-              modoConta = 'entrar'; desenharSync();
+              modoConta = 'entrar'; desenharConta();
               $('#c-email').value = email;
-              msg(`Conta criada. Enviamos um e-mail para ${email}: abra o link de confirmação e depois entre aqui com a sua senha.`);
+              msg(`Conta criada. Enviamos um e-mail para ${email}: abra o link de confirmação e você volta para o site já conectado.`);
               return;
             }
           } else {
@@ -723,10 +801,7 @@
         msg(error ? TRADUZ_ERRO(error.message) : `Enviamos um e-mail para ${email} com o link para criar uma nova senha.`, !!error);
       };
     }
-    aoSincronizar = () => { if (!$('#lista-pal')) return; desenhar(); desenharSync(); };
-
-    desenhar();
-    desenharSync();
+    desenharConta();
     sincronizar();
   }
 
@@ -735,6 +810,7 @@
     const erros = qtdErros();
     conteudo.innerHTML = `
       <div class="pagina">
+        ${USUARIO ? '' : `<a class="faixa-conta" href="#/account">${ico('estrela')}<span><b>Salve o seu progresso.</b> Entre ou crie uma conta para guardar XP, acertos e palavras e continuar em qualquer aparelho.</span><span class="btn pequeno">Entrar</span></a>`}
         <div class="cartao boasvindas">
           <div>
             <h1>${ultimo ? 'Back to the lab, Brunno.' : 'Let\'s start, Brunno.'}</h1>
@@ -841,12 +917,12 @@
             <button class="btn perigo pequeno" id="cfg-zerar">Apagar</button>
           </div>
         </div>
-        <p class="sub" style="margin:0">O progresso fica salvo somente neste navegador.</p>
+        <p class="sub" style="margin:0">${USUARIO ? 'O progresso fica salvo na sua conta.' : 'O progresso fica salvo somente neste navegador. <a href="#/account">Entre na sua conta</a> para guardá-lo.'}</p>
       </div>`;
     $('#cfg-tam').onchange = e => { P.tamanhoSessao = +e.target.value; salvar(); };
     $('#cfg-zerar').onclick = () => {
       if (!confirm('Apagar todo o progresso? Não é possível desfazer.')) return;
-      P = padrao(); salvar(); atualizarTopo(); paginaConfig();
+      P = padrao(); P.zerado = Date.now(); salvar(); atualizarTopo(); paginaConfig();
     };
   }
 
@@ -1092,6 +1168,8 @@
     const [pag, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
     document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('ativo', a.dataset.id === pag));
     S = null; aoSincronizar = null;
+    const pagAtual = () => (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
+    if (['dashboard', 'profile'].includes(pagAtual())) { const esta = pagAtual(); aoSincronizar = () => { if (!S && !sincronizando && pagAtual() === esta) rota(); }; }
     // Retorno do e-mail de confirmação ou de nova senha: o Supabase lê os dados do endereço.
     if (/access_token=|error_description=/.test(location.hash)) { paginaDashboard(); return; }
     if (pag === 'lessons') paginaLicoes(arg);
@@ -1099,6 +1177,7 @@
     else if (pag === 'profile') paginaPerfil();
     else if (pag === 'settings') paginaConfig();
     else if (pag === 'words') paginaPalavras();
+    else if (pag === 'account') paginaConta();
     else { document.querySelector('#menu a[data-id="dashboard"]').classList.add('ativo'); paginaDashboard(); }
     window.scrollTo(0, 0);
   }

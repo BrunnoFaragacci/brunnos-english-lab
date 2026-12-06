@@ -17,3 +17,9 @@ create policy "criar a propria lista" on public.palavras_conta
   for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy "alterar a propria lista" on public.palavras_conta
   for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+-- Progresso (XP, dias seguidos, acertos, erros, nível) na mesma linha da conta.
+alter table public.palavras_conta
+  add column progresso jsonb not null default '{}'::jsonb,
+  add constraint progresso_objeto check (jsonb_typeof(progresso) = 'object'),
+  add constraint progresso_tamanho check (pg_column_size(progresso) < 1000000);
