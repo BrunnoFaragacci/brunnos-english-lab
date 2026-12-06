@@ -1,1 +1,0 @@
--- (Substituído por banco/palavras_conta.sql: a sincronização por código foi trocada por contas.)
