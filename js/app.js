@@ -39,8 +39,90 @@
   let PAL;
   try { PAL = JSON.parse(localStorage.getItem(CHAVE_PAL)) || []; } catch (e) { PAL = []; }
   if (!Array.isArray(PAL)) PAL = [];
+  // Palavras removidas ficam registradas (id + hora) para a remoção valer nos outros aparelhos.
+  const CHAVE_REMOV = 'bel-palavras-removidas';
+  let REMOV;
+  try { REMOV = JSON.parse(localStorage.getItem(CHAVE_REMOV)) || []; } catch (e) { REMOV = []; }
+  if (!Array.isArray(REMOV)) REMOV = [];
   let geradosCache = null;
-  const salvarPal = () => { geradosCache = null; try { localStorage.setItem(CHAVE_PAL, JSON.stringify(PAL)); } catch (e) { /* modo privado */ } };
+  const salvarLocal = () => {
+    geradosCache = null;
+    try { localStorage.setItem(CHAVE_PAL, JSON.stringify(PAL)); localStorage.setItem(CHAVE_REMOV, JSON.stringify(REMOV)); } catch (e) { /* modo privado */ }
+  };
+  const salvarPal = () => { salvarLocal(); agendarSync(); };
+
+  /* ---------------- base de dados (Supabase) ---------------- */
+  // As palavras ficam num "cofre" identificado por um código secreto. A base guarda só o hash do código;
+  // a chave abaixo é pública por natureza e só permite chamar as funções ler_palavras e salvar_palavras.
+  const NUVEM = { url: 'https://lmesriakaberoxiwpxwu.supabase.co', chave: 'sb_publishable_6WOnDC4kLCz84nV6EX1dOQ_G8YMHxws' };
+  const CHAVE_SYNC = 'bel-sync';
+  let SYNC;
+  try { SYNC = JSON.parse(localStorage.getItem(CHAVE_SYNC)) || {}; } catch (e) { SYNC = {}; }
+  const salvarSync = () => { try { localStorage.setItem(CHAVE_SYNC, JSON.stringify(SYNC)); } catch (e) { /* modo privado */ } };
+  let estadoSync = { txt: '', erro: false };
+  let aoSincronizar = null; // a página Words redesenha a lista e o estado
+
+  const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function novoCodigo() {
+    const n = new Uint8Array(20);
+    crypto.getRandomValues(n);
+    return formatarCodigo([...n].map(x => ALFABETO[x % 32]).join(''));
+  }
+  // Aceita o código com ou sem hífens, maiúsculas ou minúsculas.
+  function formatarCodigo(txt) {
+    const c = String(txt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return c.length === 20 ? c.match(/.{5}/g).join('-') : '';
+  }
+  const linkSync = () => location.origin + location.pathname + '#/sync/' + SYNC.codigo;
+
+  async function rpc(funcao, corpo) {
+    const r = await fetch(`${NUVEM.url}/rest/v1/rpc/${funcao}`, {
+      method: 'POST', headers: { apikey: NUVEM.chave, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  // Junta as duas listas: em cada palavra vale a versão alterada por último (inclusive remoções).
+  function mesclar(remotas) {
+    const mapa = new Map();
+    const por = x => { if (!x || !x.id) return; const a = mapa.get(x.id); if (!a || (x.mod || 0) > (a.mod || 0)) mapa.set(x.id, x); };
+    PAL.forEach(por); REMOV.forEach(por); (remotas || []).forEach(por);
+    const vivas = [...mapa.values()].filter(x => !x.removido);
+    // A mesma palavra incluída em dois aparelhos: fica a mais recente.
+    const porEn = new Map();
+    vivas.forEach(w => { const k = normalizar(w.en); const a = porEn.get(k); if (!a || (w.mod || 0) > (a.mod || 0)) porEn.set(k, w); });
+    const agora = Date.now();
+    vivas.forEach(w => { if (porEn.get(normalizar(w.en)) !== w) mapa.set(w.id, { id: w.id, removido: true, mod: agora }); });
+    PAL = [...porEn.values()].sort((a, b) => (b.criado || 0) - (a.criado || 0));
+    REMOV = [...mapa.values()].filter(x => x.removido);
+  }
+
+  let syncTimer = null, sincronizando = false, pendente = false;
+  const agendarSync = () => { if (!SYNC.codigo) return; clearTimeout(syncTimer); syncTimer = setTimeout(sincronizar, 700); };
+  async function sincronizar() {
+    if (!SYNC.codigo) return;
+    if (sincronizando) { pendente = true; return; }
+    sincronizando = true;
+    estadoSync = { txt: 'Sincronizando...', erro: false }; if (aoSincronizar) aoSincronizar();
+    try {
+      const r = await rpc('ler_palavras', { codigo: SYNC.codigo });
+      mesclar(r ? r.palavras : []);
+      salvarLocal();
+      await rpc('salvar_palavras', { codigo: SYNC.codigo, palavras: PAL.concat(REMOV) });
+      SYNC.ultimo = Date.now(); salvarSync();
+      estadoSync = { txt: 'Sincronizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.', erro: false };
+    } catch (e) {
+      estadoSync = { txt: 'Sem conexão com a base de dados. As mudanças ficam neste aparelho e são enviadas na próxima conexão.', erro: true };
+    } finally {
+      sincronizando = false;
+      if (aoSincronizar) aoSincronizar();
+      if (pendente) { pendente = false; sincronizar(); }
+    }
+  }
+  // Ao voltar para o site (outra aba, celular desbloqueado), busca o que mudou em outros aparelhos.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
+  window.addEventListener('online', () => sincronizar());
   const CLASSES = { subst: 'Substantivo', verbo: 'Verbo', adj: 'Adjetivo', outro: 'Expressão / outra' };
   const TEMA_VOCAB = { id: 'vocab', titulo: 'My Words', icone: 'licoes' };
 
@@ -337,8 +419,9 @@
   // Inclui ou atualiza (a mesma palavra em inglês não se repete).
   function gravarPalavra(dados, idEdicao) {
     const existente = PAL.find(w => w.id === idEdicao) || PAL.find(w => normalizar(w.en) === normalizar(dados.en));
-    if (existente) Object.assign(existente, dados);
-    else PAL.unshift(Object.assign({ id: novoId(), data: hoje() }, dados));
+    const agora = Date.now();
+    if (existente) Object.assign(existente, dados, { mod: agora });
+    else PAL.unshift(Object.assign({ id: novoId(), data: hoje(), criado: agora }, dados, { mod: agora }));
   }
 
   function paginaPalavras() {
@@ -368,6 +451,8 @@
           </div>
         </form>
 
+        <div class="cartao sync" id="sync"></div>
+
         <div class="cartao">
           <div class="lista-topo">
             <div><b id="pal-total"></b><p class="sub" style="margin:0" id="pal-ex"></p></div>
@@ -379,7 +464,7 @@
 
         <div class="cartao">
           <div class="linha-config">
-            <div><b>Copiar a lista</b><p>Envie ao Claude para que as próximas aulas usem as suas palavras, ou cole em outro aparelho. As palavras ficam salvas somente neste navegador.</p></div>
+            <div><b>Copiar a lista</b><p>Envie ao Claude para que as próximas aulas usem as suas palavras.</p></div>
             <button class="btn claro pequeno" id="pal-copiar">Copiar lista</button>
           </div>
           <div class="linha-config" style="display:grid">
@@ -492,7 +577,7 @@
       } else if (rm) {
         const w = PAL.find(x => x.id === rm.dataset.remover);
         if (!w || !confirm(`Remover "${w.en}" e os exercícios criados com ela?`)) return;
-        PAL = PAL.filter(x => x !== w); salvarPal();
+        PAL = PAL.filter(x => x !== w); REMOV.push({ id: w.id, removido: true, mod: Date.now() }); salvarPal();
         if (edicao === w.id) limpar();
         desenhar();
       }
@@ -534,7 +619,54 @@
       msg.textContent = `${ok} palavra(s) incluída(s).${falhas.length ? ` Não foi possível buscar ${falhas.length}; elas ficaram no campo para tentar de novo.` : ''}`;
     };
 
+    function desenharSync() {
+      const el = $('#sync');
+      if (!el) return;
+      if (!SYNC.codigo) {
+        el.innerHTML = `
+          <div class="sync-tit"><b>Salvar na base de dados</b><span class="sync-estado off">Desativado</span></div>
+          <p>Hoje as palavras ficam só neste navegador. Ative para guardá-las na base de dados e vê-las em qualquer navegador ou aparelho.</p>
+          <div class="acoes"><button class="btn laranja pequeno" id="sync-ativar">Ativar e criar meu código</button></div>
+          <div class="sync-entrar">
+            <label>Já ativou em outro aparelho? Digite o código:</label>
+            <div class="linha-nova"><input class="campo" id="sync-cod" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" spellcheck="false"><button class="btn claro" id="sync-conectar">Conectar</button></div>
+            <p class="aviso" id="sync-msg"></p>
+          </div>`;
+        $('#sync-ativar').onclick = () => { SYNC = { codigo: novoCodigo() }; salvarSync(); desenharSync(); sincronizar(); };
+        $('#sync-conectar').onclick = () => {
+          const c = formatarCodigo($('#sync-cod').value);
+          if (!c) { $('#sync-msg').textContent = 'O código tem 20 letras e números (os hífens são opcionais).'; $('#sync-msg').classList.add('erro'); return; }
+          SYNC = { codigo: c }; salvarSync(); desenharSync(); sincronizar();
+        };
+        return;
+      }
+      el.innerHTML = `
+        <div class="sync-tit"><b>Salvar na base de dados</b><span class="sync-estado ${estadoSync.erro ? 'erro' : 'on'}">${estadoSync.erro ? 'Sem conexão' : 'Ativo'}</span></div>
+        <p class="aviso ${estadoSync.erro ? 'erro' : ''}">${esc(estadoSync.txt || 'As palavras são salvas na base de dados a cada alteração.')}</p>
+        <div class="sync-codigo"><span>Seu código</span><code>${esc(SYNC.codigo)}</code></div>
+        <p class="aviso">Para ver as palavras em outro navegador, abra nele o link abaixo (ou digite o código na página Words). Guarde o código: quem o tiver vê e altera a sua lista.</p>
+        <div class="acoes">
+          <button class="btn pequeno" id="sync-link">Copiar link para outro aparelho</button>
+          <button class="btn claro pequeno" id="sync-agora">Sincronizar agora</button>
+          <button class="btn claro pequeno" id="sync-sair">Desconectar este navegador</button>
+        </div>`;
+      $('#sync-link').onclick = async () => {
+        const b = $('#sync-link');
+        try { await navigator.clipboard.writeText(linkSync()); b.textContent = 'Link copiado!'; }
+        catch (e) { prompt('Copie o link:', linkSync()); }
+        setTimeout(() => { const x = $('#sync-link'); if (x) x.textContent = 'Copiar link para outro aparelho'; }, 2500);
+      };
+      $('#sync-agora').onclick = () => sincronizar();
+      $('#sync-sair').onclick = () => {
+        if (!confirm('Desconectar este navegador da base de dados? As palavras continuam aqui, mas deixam de ser sincronizadas.')) return;
+        SYNC = {}; salvarSync(); estadoSync = { txt: '', erro: false }; desenharSync();
+      };
+    }
+    aoSincronizar = () => { if (!$('#lista-pal')) return; desenhar(); desenharSync(); };
+
     desenhar();
+    desenharSync();
+    sincronizar();
   }
 
   function paginaDashboard() {
@@ -898,7 +1030,14 @@
   function rota() {
     const [pag, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
     document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('ativo', a.dataset.id === pag));
-    S = null;
+    S = null; aoSincronizar = null;
+    // Link de outro aparelho: #/sync/<código> conecta este navegador à mesma lista.
+    if (pag === 'sync') {
+      const c = formatarCodigo(arg);
+      if (c) { SYNC = { codigo: c }; salvarSync(); }
+      history.replaceState(null, '', '#/words');
+      return rota();
+    }
     if (pag === 'lessons') paginaLicoes(arg);
     else if (pag === 'practice') arg ? iniciarSessao(arg) : paginaPratica();
     else if (pag === 'profile') paginaPerfil();
@@ -915,4 +1054,5 @@
   });
   atualizarTopo();
   rota();
+  if (location.hash.indexOf('#/words') !== 0) sincronizar();
 })();
