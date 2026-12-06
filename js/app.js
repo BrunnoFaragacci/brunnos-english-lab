@@ -790,6 +790,17 @@
           }
         } catch (e) {
           msg(TRADUZ_ERRO(e.message), true);
+          // E-mail ainda não confirmado: oferece reenviar o link.
+          if (/Email not confirmed/i.test(e.message)) {
+            const r = document.createElement('button');
+            r.type = 'button'; r.className = 'link'; r.textContent = 'Reenviar o e-mail de confirmação';
+            r.onclick = async () => {
+              const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: voltar } });
+              msg(error ? TRADUZ_ERRO(error.message) : `Enviamos de novo o e-mail de confirmação para ${email}. Abra o link e você volta para o site já conectado.`, !!error);
+              r.remove();
+            };
+            $('#c-msg').after(r);
+          }
         }
         const b = $('#c-btn'); if (b) b.disabled = false;
       };
