@@ -78,7 +78,90 @@
     if (!v || /\s/.test(v)) return '';
     if (/e$/.test(v)) return v + 'd';
     if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + 'ied';
+    if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v)) return v + v.slice(-1) + 'ed'; // stop: stopped
     return v + 'ed';
+  }
+  // Verbos irregulares: base passado particípio.
+  const IRREGULARES = {};
+  ('arise arose arisen|awake awoke awoken|be was been|bear bore born|beat beat beaten|become became become|begin began begun|bend bent bent|bet bet bet|bind bound bound|bite bit bitten|bleed bled bled|blow blew blown|break broke broken|breed bred bred|bring brought brought|build built built|burn burnt burnt|burst burst burst|buy bought bought|catch caught caught|choose chose chosen|come came come|cost cost cost|creep crept crept|cut cut cut|deal dealt dealt|dig dug dug|do did done|draw drew drawn|dream dreamt dreamt|drink drank drunk|drive drove driven|eat ate eaten|fall fell fallen|feed fed fed|feel felt felt|fight fought fought|find found found|fly flew flown|forbid forbade forbidden|forget forgot forgotten|forgive forgave forgiven|freeze froze frozen|get got gotten|give gave given|go went gone|grow grew grown|hang hung hung|have had had|hear heard heard|hide hid hidden|hit hit hit|hold held held|hurt hurt hurt|keep kept kept|know knew known|lay laid laid|lead led led|learn learnt learnt|leave left left|lend lent lent|let let let|lie lay lain|light lit lit|lose lost lost|make made made|mean meant meant|meet met met|pay paid paid|prove proved proven|put put put|quit quit quit|read read read|ride rode ridden|ring rang rung|rise rose risen|run ran run|say said said|see saw seen|seek sought sought|sell sold sold|send sent sent|set set set|sew sewed sewn|shake shook shaken|shine shone shone|shoot shot shot|show showed shown|shrink shrank shrunk|shut shut shut|sing sang sung|sink sank sunk|sit sat sat|sleep slept slept|slide slid slid|speak spoke spoken|speed sped sped|spend spent spent|spill spilt spilt|spin spun spun|split split split|spread spread spread|stand stood stood|steal stole stolen|stick stuck stuck|sting stung stung|stink stank stunk|strike struck struck|swear swore sworn|sweep swept swept|swim swam swum|swing swung swung|take took taken|teach taught taught|tear tore torn|tell told told|think thought thought|throw threw thrown|understand understood understood|upset upset upset|wake woke woken|wear wore worn|weep wept wept|win won won|wind wound wound|withdraw withdrew withdrawn|write wrote written')
+    .split('|').forEach(l => { const [b, p, pp] = l.split(' '); IRREGULARES[b] = [p, pp]; });
+  // Os aprendidos como regulares no inglês americano (learned, burned...).
+  ['learn', 'burn', 'dream', 'spill'].forEach(b => { IRREGULARES[b] = [b + 'ed', b + 'ed']; });
+  function formasVerbo(v) {
+    // Verbo com partícula (give up): conjuga a primeira palavra.
+    const [pri, ...resto] = v.trim().split(/\s+/);
+    const fim = resto.length ? ' ' + resto.join(' ') : '';
+    const [pa, pp] = IRREGULARES[pri.toLowerCase()] || [regular(pri), regular(pri)];
+    return pa ? [pa + fim, pp + fim] : ['', ''];
+  }
+  // Auxiliares e modais não entram nas frases de do/does/did.
+  const NAO_VERBO_COMUM = new Set(['be', 'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'will', 'would', 'ought']);
+
+  /* ---------------- preenchimento automático ---------------- */
+  // Tradução e tipo: Google Tradutor (serviço público, sem chave); reserva: MyMemory.
+  // Exemplo: Free Dictionary API. Passado/particípio: tabela acima.
+  async function traduzir(q, comDicionario) {
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pt&hl=en&dt=t' + (comDicionario ? '&dt=bd' : '') + '&q=' + encodeURIComponent(q);
+    try {
+      const r = await fetch(url);
+      if (r.ok) {
+        const d = await r.json();
+        const txt = (d[0] || []).map(x => x[0]).join('').trim();
+        if (txt) return { txt, secoes: d[1] || [] };
+      }
+    } catch (e) { /* tenta a reserva */ }
+    try {
+      const r = await fetch('https://api.mymemory.translated.net/get?langpair=en|pt-BR&q=' + encodeURIComponent(q));
+      const d = await r.json();
+      const txt = ((d.responseData || {}).translatedText || '').replace(/\/[ao]s?\b/g, '').trim();
+      if (txt && d.responseStatus === 200) return { txt, secoes: [] };
+    } catch (e) { /* sem conexão */ }
+    return null;
+  }
+  async function dicionario(palavra) {
+    try {
+      const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(palavra));
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  }
+  const CLASSE_POS = { noun: 'subst', verb: 'verbo', adjective: 'adj' };
+
+  // Recebe só a palavra em inglês e devolve os demais campos (ou null sem conexão).
+  async function buscarDados(en) {
+    const base = en.trim().replace(/^to\s+/i, '');
+    const [tr, dic] = await Promise.all([traduzir(base, true), dicionario(base)]);
+    if (!tr) return null;
+    let pt = tr.txt;
+    if (base === base.toLowerCase() && !/\s/.test(base)) pt = pt.toLowerCase();
+    // Tipo: a classe em que a tradução principal aparece; senão a primeira listada.
+    const secao = tr.secoes.find(s => (s[1] || []).some(t => normalizar(t) === normalizar(pt))) || tr.secoes[0];
+    let pos = secao ? secao[0] : '';
+    if (!pos && dic && dic[0] && dic[0].meanings && dic[0].meanings[0]) pos = dic[0].meanings[0].partOfSpeech;
+    const classe = CLASSE_POS[pos] || 'outro';
+    const d = { en: classe === 'verbo' ? base : en.trim(), pt, classe, passado: '', participio: '', exemplo: '', exemploPt: '' };
+    // Substantivo leva o artigo (a mesa, o carro), para as frases ficarem naturais.
+    if (classe === 'subst' && secao) {
+      const ent = (secao[2] || []).find(e => normalizar(e[0]) === normalizar(pt));
+      if (ent && (ent[4] === 'a' || ent[4] === 'o') && !/^(a|o|as|os|um|uma) /.test(pt)) d.pt = ent[4] + ' ' + pt;
+    }
+    if (classe === 'verbo') [d.passado, d.participio] = formasVerbo(base);
+    // Exemplo curto do dicionário, da mesma classe, que contenha a palavra.
+    if (dic) {
+      const formas = unicos([base, d.passado, d.participio, base + 's', base + 'es', base + 'ing', base.replace(/e$/, '') + 'ing', base + 'd', base + 'ed']);
+      const re = new RegExp(`(^|[^A-Za-z'])(${formas.map(reEsc).join('|')})(?![A-Za-z'])`, 'i');
+      const exemplos = [];
+      dic.forEach(ent => (ent.meanings || []).forEach(m => (m.definitions || []).forEach(df => {
+        if (df.example) exemplos.push({ txt: df.example.trim(), mesma: m.partOfSpeech === pos });
+      })));
+      const bom = exemplos.filter(x => re.test(x.txt) && x.txt.length <= 90).filter(x => x.mesma)[0];
+      if (bom) {
+        d.exemplo = bom.txt.charAt(0).toUpperCase() + bom.txt.slice(1);
+        if (!/[.!?]$/.test(d.exemplo)) d.exemplo += '.';
+        const t = await traduzir(d.exemplo, false);
+        if (t) d.exemploPt = t.txt;
+      }
+    }
+    return d;
   }
 
   function exerciciosDasPalavras() {
@@ -146,7 +229,7 @@
           partes: [['(it)', 'suj', 'Sujeito escondido'], ['Só pode', 'modal', 'Quase certeza'], ['ter', 'have'], ['sido', 'part'], [w.pt, 'comp']],
           tipo: 'ordenar', rotulo: 'Monte a frase', traducao: `Só pode ter sido ${w.pt}! (${n})`,
           resposta: `It must have been the ${n}!`, extras: ['has', 'be'], explicacao: 'must have + been: quase certeza sobre o passado.' });
-      } else if (w.classe === 'verbo' && !/\s/.test(v)) {
+      } else if (w.classe === 'verbo' && !NAO_VERBO_COMUM.has(v.split(/\s+/)[0].toLowerCase())) {
         add({ id: pre + 'int', tema: 'auxiliares', f: ['int_do_pres'], partes: [['They', 'suj'], [v, 'vp']],
           tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `They ${v}.`, traducao: significado,
           resposta: [`Do they ${v}?`], explicacao: `Sem AUX, criamos o do: Do they ${v}?` });
@@ -267,17 +350,22 @@
 
         <form class="cartao form-pal" id="form-pal" autocomplete="off">
           <h2 class="secao" id="form-tit" style="margin:0">Nova palavra</h2>
+          <div class="linha-nova">
+            <input class="campo" id="p-en" required placeholder="Palavra em inglês (ex.: tired)" aria-label="Palavra em inglês">
+            <button class="btn laranja" type="submit" id="p-salvar">Adicionar</button>
+          </div>
+          <p class="aviso" id="p-status">O significado, o tipo, o passado e o particípio (verbos) e um exemplo com tradução são buscados automaticamente.</p>
+          <div id="p-detalhes" hidden>
           <div class="campos">
-            <label>Palavra em inglês<input class="campo" id="p-en" required placeholder="ex.: tired"></label>
-            <label>Significado<input class="campo" id="p-pt" required placeholder="ex.: cansado"></label>
+            <label>Significado<input class="campo" id="p-pt" placeholder="ex.: cansado"></label>
             <label>Tipo<select class="campo" id="p-classe">${Object.entries(CLASSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
             <label class="so-verbo">Passado<input class="campo" id="p-passado" placeholder="ex.: bought"></label>
             <label class="so-verbo">Particípio<input class="campo" id="p-participio" placeholder="ex.: bought"></label>
             <label class="largo">Exemplo em inglês (opcional)<input class="campo" id="p-exemplo" placeholder="ex.: I was tired after the game."></label>
             <label class="largo">Tradução do exemplo (opcional)<input class="campo" id="p-exemploPt" placeholder="ex.: Eu estava cansado depois do jogo."></label>
           </div>
-          <p class="aviso so-verbo">Para verbos regulares, o passado e o particípio são preenchidos com -ed; confira se o verbo é irregular (buy: bought, bought).</p>
-          <div class="acoes"><button class="btn laranja" type="submit" id="p-salvar">Adicionar</button><button class="btn claro" type="button" id="p-cancelar" hidden>Cancelar</button></div>
+          <div class="acoes"><button class="btn claro" type="button" id="p-rebuscar">Buscar de novo</button><button class="btn claro" type="button" id="p-cancelar">Cancelar</button></div>
+          </div>
         </form>
 
         <div class="cartao">
@@ -295,8 +383,8 @@
             <button class="btn claro pequeno" id="pal-copiar">Copiar lista</button>
           </div>
           <div class="linha-config" style="display:grid">
-            <div><b>Colar uma lista</b><p>Uma palavra por linha, no formato: <code>${esc(CAMPOS_TXT)}</code>. Só "inglês = significado" já basta.</p></div>
-            <textarea class="campo" id="pal-importar" rows="4" placeholder="tired = cansado | Adjetivo&#10;buy = comprar | Verbo | bought | bought"></textarea>
+            <div><b>Colar uma lista</b><p>Uma palavra em inglês por linha; o resto é buscado automaticamente. Também aceita a lista copiada acima (<code>${esc(CAMPOS_TXT)}</code>).</p></div>
+            <textarea class="campo" id="pal-importar" rows="4" placeholder="tired&#10;buy&#10;table"></textarea>
             <div><button class="btn claro pequeno" id="pal-importar-btn">Importar</button> <span class="aviso" id="pal-import-msg"></span></div>
           </div>
         </div>
@@ -308,27 +396,59 @@
       const verbo = f('p-classe').value === 'verbo';
       conteudo.querySelectorAll('.so-verbo').forEach(x => x.hidden = !verbo);
       if (verbo) {
-        const r = regular(f('p-en').value.trim().replace(/^to\s+/i, ''));
-        if (!f('p-passado').value.trim()) f('p-passado').value = r;
-        if (!f('p-participio').value.trim()) f('p-participio').value = r;
+        const [pa, pp] = formasVerbo(f('p-en').value.trim().replace(/^to\s+/i, ''));
+        if (!f('p-passado').value.trim()) f('p-passado').value = pa;
+        if (!f('p-participio').value.trim()) f('p-participio').value = pp;
       }
     };
     f('p-classe').onchange = ajustarVerbo;
-    f('p-en').onblur = ajustarVerbo;
-    ajustarVerbo();
+    const status = (txt, erro) => { f('p-status').textContent = txt; f('p-status').classList.toggle('erro', !!erro); };
+    const mostrarDetalhes = on => { f('p-detalhes').hidden = !on; };
+    const preencher = d => { campos.forEach(c => { f('p-' + c).value = d[c] || ''; }); ajustarVerbo(); };
+    const ocupado = on => { f('p-salvar').disabled = on; f('p-rebuscar').disabled = on; f('p-salvar').textContent = on ? 'Buscando...' : (edicao ? 'Salvar' : 'Adicionar'); };
 
     const limpar = () => {
       edicao = null; f('form-pal').reset(); f('form-tit').textContent = 'Nova palavra';
-      f('p-salvar').textContent = 'Adicionar'; f('p-cancelar').hidden = true; ajustarVerbo();
+      mostrarDetalhes(false); ocupado(false);
     };
-    f('p-cancelar').onclick = limpar;
-    f('form-pal').onsubmit = ev => {
+    f('p-cancelar').onclick = () => { limpar(); status(''); };
+    f('p-rebuscar').onclick = async () => {
+      const en = f('p-en').value.trim();
+      if (!en) return;
+      ocupado(true); status('Buscando...');
+      const d = await buscarDados(en);
+      ocupado(false);
+      if (d) { preencher(d); status('Dados buscados de novo. Confira e clique em Salvar.'); }
+      else status('Não foi possível buscar agora (sem conexão?). Preencha os campos.', true);
+    };
+    f('form-pal').onsubmit = async ev => {
       ev.preventDefault();
-      const d = {};
-      campos.forEach(c => { d[c] = f('p-' + c).value.trim(); });
-      if (!d.en || !d.pt) return;
-      if (d.classe !== 'verbo') { d.passado = ''; d.participio = ''; }
-      gravarPalavra(d, edicao); salvarPal(); limpar(); desenhar(); f('p-en').focus();
+      const en = f('p-en').value.trim();
+      if (!en) return;
+      // Edição (ou preenchimento manual): grava o que está nos campos.
+      if (!f('p-detalhes').hidden) {
+        const d = {};
+        campos.forEach(c => { d[c] = f('p-' + c).value.trim(); });
+        if (!d.pt) { status('Preencha o significado.', true); f('p-pt').focus(); return; }
+        if (d.classe !== 'verbo') { d.passado = ''; d.participio = ''; }
+        gravarPalavra(d, edicao); salvarPal(); limpar(); desenhar();
+        status(`"${d.en}" salva.`); f('p-en').focus();
+        return;
+      }
+      // Nova palavra: só o inglês; o resto é buscado.
+      const ja = PAL.find(w => normalizar(w.en) === normalizar(en.replace(/^to\s+/i, '')));
+      if (ja) { status(`"${ja.en}" já está na lista (${ja.pt}).`, true); return; }
+      ocupado(true); status(`Buscando "${en}"...`);
+      const d = await buscarDados(en);
+      ocupado(false);
+      if (!d) {
+        status('Não foi possível buscar os dados agora (sem conexão?). Preencha abaixo e clique em Adicionar.', true);
+        f('p-classe').value = 'outro'; mostrarDetalhes(true); ajustarVerbo(); f('p-pt').focus();
+        return;
+      }
+      gravarPalavra(d); salvarPal(); limpar(); desenhar();
+      status(`"${d.en}" adicionada: ${d.pt} (${CLASSES[d.classe]}). Se algo estiver errado, clique em Editar.`);
+      f('p-en').focus();
     };
 
     function desenhar() {
@@ -367,7 +487,7 @@
         if (!w) return;
         edicao = w.id;
         campos.forEach(c => { f('p-' + c).value = w[c] || ''; });
-        f('form-tit').textContent = `Editar "${w.en}"`; f('p-salvar').textContent = 'Salvar'; f('p-cancelar').hidden = false;
+        f('form-tit').textContent = `Editar "${w.en}"`; mostrarDetalhes(true); ocupado(false); status('Altere o que precisar e clique em Salvar.');
         ajustarVerbo(); f('form-pal').scrollIntoView({ behavior: 'smooth' }); f('p-en').focus();
       } else if (rm) {
         const w = PAL.find(x => x.id === rm.dataset.remover);
@@ -385,20 +505,33 @@
       catch (e) { f('pal-importar').value = txt; f('pal-importar').select(); f('pal-copiar').textContent = 'Selecione e copie abaixo'; }
       setTimeout(() => { const b = $('#pal-copiar'); if (b) b.textContent = 'Copiar lista'; }, 2500);
     };
-    f('pal-importar-btn').onclick = () => {
-      let ok = 0, ruins = 0;
-      f('pal-importar').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
-        const partes = l.split('|').map(s => s.trim());
+    f('pal-importar-btn').onclick = async () => {
+      const linhas = f('pal-importar').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (!linhas.length) return;
+      const btn = f('pal-importar-btn'), msg = f('pal-import-msg');
+      let ok = 0, falhas = [];
+      btn.disabled = true;
+      for (let k = 0; k < linhas.length; k++) {
+        const partes = linhas[k].split('|').map(s => s.trim());
         const m = partes[0].match(/^(.+?)\s*[=:]\s*(.+)$/);
-        if (!m) { ruins++; return; }
-        const classe = classeDeTexto(partes[1]);
-        gravarPalavra({ en: m[1].trim(), pt: m[2].trim(), classe,
-          passado: classe === 'verbo' ? (partes[2] || '') : '', participio: classe === 'verbo' ? (partes[3] || '') : '',
-          exemplo: partes[4] || '', exemploPt: partes[5] || '' });
-        ok++;
-      });
-      if (ok) { salvarPal(); f('pal-importar').value = ''; desenhar(); }
-      f('pal-import-msg').textContent = `${ok} palavra(s) importada(s)${ruins ? `; ${ruins} linha(s) sem "=" ignorada(s)` : ''}.`;
+        if (m) {
+          const classe = classeDeTexto(partes[1]);
+          gravarPalavra({ en: m[1].trim(), pt: m[2].trim(), classe,
+            passado: classe === 'verbo' ? (partes[2] || '') : '', participio: classe === 'verbo' ? (partes[3] || '') : '',
+            exemplo: partes[4] || '', exemploPt: partes[5] || '' });
+          ok++;
+        } else {
+          msg.textContent = `Buscando ${k + 1} de ${linhas.length}: ${partes[0]}...`;
+          const d = await buscarDados(partes[0]);
+          if (d) { gravarPalavra(d); ok++; } else falhas.push(partes[0]);
+        }
+      }
+      btn.disabled = false;
+      if (ok) salvarPal();
+      if (!$('#pal-importar')) return; // saiu da página durante a busca
+      f('pal-importar').value = falhas.join('\n');
+      desenhar();
+      msg.textContent = `${ok} palavra(s) incluída(s).${falhas.length ? ` Não foi possível buscar ${falhas.length}; elas ficaram no campo para tentar de novo.` : ''}`;
     };
 
     desenhar();

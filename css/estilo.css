@@ -305,6 +305,10 @@ select.campo { width: auto; font-size: 15px; padding: 8px 12px; }
 .form-pal .campo, .form-pal select.campo { width: 100%; font-size: 16px; padding: 10px 12px; }
 .form-pal .acoes { display: flex; gap: 10px; flex-wrap: wrap; }
 .aviso { font-size: 13px; color: var(--suave); }
+.aviso.erro { color: var(--errado); font-weight: 600; }
+.linha-nova { display: flex; gap: 10px; }
+.linha-nova .campo { flex: 1; font-size: 17px; padding: 12px 14px; }
+#p-detalhes { display: grid; gap: 14px; border-top: 1px solid var(--linha); padding-top: 14px; }
 .lista-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 #pal-busca { font-size: 16px; padding: 10px 12px; margin-bottom: 6px; }
 .lista-pal { display: grid; }
