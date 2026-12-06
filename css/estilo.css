@@ -320,6 +320,14 @@ select.campo { width: auto; font-size: 15px; padding: 8px 12px; }
 .sync-codigo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sync-codigo span { font-size: 13px; color: var(--suave); }
 .sync-codigo code { font-size: 16px; font-weight: 700; letter-spacing: 1px; padding: 6px 10px; background: #fff7ee; color: var(--marinho); border: 1px dashed var(--laranja); }
+.abas-conta { display: flex; gap: 4px; background: #eef1f6; padding: 4px; border-radius: 12px; width: max-content; }
+.abas-conta button { border: 0; background: transparent; font: 600 14px Poppins, sans-serif; color: var(--suave); padding: 7px 16px; border-radius: 9px; cursor: pointer; }
+.abas-conta button.ativa { background: #fff; color: var(--marinho); box-shadow: 0 1px 4px rgba(29,52,97,.12); }
+.conta-form { display: grid; gap: 10px; max-width: 420px; }
+.conta-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--suave); }
+.conta-form .campo { font-size: 16px; padding: 10px 12px; }
+.conta-form .btn { justify-self: start; }
+.link { background: none; border: 0; color: var(--azul); font: inherit; font-size: 14px; cursor: pointer; justify-self: start; padding: 0; text-decoration: underline; }
 #p-detalhes { display: grid; gap: 14px; border-top: 1px solid var(--linha); padding-top: 14px; }
 .lista-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 #pal-busca { font-size: 16px; padding: 10px 12px; margin-bottom: 6px; }

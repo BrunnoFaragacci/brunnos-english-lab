@@ -51,37 +51,17 @@
   };
   const salvarPal = () => { salvarLocal(); agendarSync(); };
 
-  /* ---------------- base de dados (Supabase) ---------------- */
-  // As palavras ficam num "cofre" identificado por um código secreto. A base guarda só o hash do código;
-  // a chave abaixo é pública por natureza e só permite chamar as funções ler_palavras e salvar_palavras.
+  /* ---------------- conta e base de dados (Supabase) ---------------- */
+  // Com a conta, as palavras ficam na tabela palavras_conta (cada usuário só lê e altera a própria linha).
+  // A chave abaixo é publicável: sozinha não dá acesso a nenhuma lista.
   const NUVEM = { url: 'https://lmesriakaberoxiwpxwu.supabase.co', chave: 'sb_publishable_6WOnDC4kLCz84nV6EX1dOQ_G8YMHxws' };
-  const CHAVE_SYNC = 'bel-sync';
-  let SYNC;
-  try { SYNC = JSON.parse(localStorage.getItem(CHAVE_SYNC)) || {}; } catch (e) { SYNC = {}; }
-  const salvarSync = () => { try { localStorage.setItem(CHAVE_SYNC, JSON.stringify(SYNC)); } catch (e) { /* modo privado */ } };
+  const sb = window.supabase ? window.supabase.createClient(NUVEM.url, NUVEM.chave, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'bel-conta' }
+  }) : null;
+  let USUARIO = null;
   let estadoSync = { txt: '', erro: false };
-  let aoSincronizar = null; // a página Words redesenha a lista e o estado
-
-  const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  function novoCodigo() {
-    const n = new Uint8Array(20);
-    crypto.getRandomValues(n);
-    return formatarCodigo([...n].map(x => ALFABETO[x % 32]).join(''));
-  }
-  // Aceita o código com ou sem hífens, maiúsculas ou minúsculas.
-  function formatarCodigo(txt) {
-    const c = String(txt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return c.length === 20 ? c.match(/.{5}/g).join('-') : '';
-  }
-  const linkSync = () => location.origin + location.pathname + '#/sync/' + SYNC.codigo;
-
-  async function rpc(funcao, corpo) {
-    const r = await fetch(`${NUVEM.url}/rest/v1/rpc/${funcao}`, {
-      method: 'POST', headers: { apikey: NUVEM.chave, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo)
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }
+  let aoSincronizar = null; // a página Words redesenha a lista e o cartão da conta
+  try { localStorage.removeItem('bel-sync'); } catch (e) { /* versão anterior, com código */ }
 
   // Junta as duas listas: em cada palavra vale a versão alterada por último (inclusive remoções).
   function mesclar(remotas) {
@@ -99,30 +79,52 @@
   }
 
   let syncTimer = null, sincronizando = false, pendente = false;
-  const agendarSync = () => { if (!SYNC.codigo) return; clearTimeout(syncTimer); syncTimer = setTimeout(sincronizar, 700); };
+  const agendarSync = () => { if (!USUARIO) return; clearTimeout(syncTimer); syncTimer = setTimeout(sincronizar, 700); };
+  const avisar = () => { if (aoSincronizar) aoSincronizar(); };
   async function sincronizar() {
-    if (!SYNC.codigo) return;
-    if (sincronizando) { pendente = true; return; }
+    if (!sb || !USUARIO) return true;
+    if (sincronizando) { pendente = true; return true; }
     sincronizando = true;
-    estadoSync = { txt: 'Sincronizando...', erro: false }; if (aoSincronizar) aoSincronizar();
+    estadoSync = { txt: 'Sincronizando...', erro: false }; avisar();
+    let ok = true;
     try {
-      const r = await rpc('ler_palavras', { codigo: SYNC.codigo });
-      mesclar(r ? r.palavras : []);
+      const r = await sb.from('palavras_conta').select('palavras').maybeSingle();
+      if (r.error) throw r.error;
+      mesclar(r.data ? r.data.palavras : []);
       salvarLocal();
-      await rpc('salvar_palavras', { codigo: SYNC.codigo, palavras: PAL.concat(REMOV) });
-      SYNC.ultimo = Date.now(); salvarSync();
-      estadoSync = { txt: 'Sincronizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.', erro: false };
+      const w = await sb.from('palavras_conta').upsert({ user_id: USUARIO.id, palavras: PAL.concat(REMOV), atualizado: new Date().toISOString() });
+      if (w.error) throw w.error;
+      estadoSync = { txt: 'Salvo na sua conta às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.', erro: false };
     } catch (e) {
-      estadoSync = { txt: 'Sem conexão com a base de dados. As mudanças ficam neste aparelho e são enviadas na próxima conexão.', erro: true };
+      ok = false;
+      estadoSync = { txt: 'Sem conexão com a sua conta. As mudanças ficam neste navegador e são enviadas na próxima conexão.', erro: true };
     } finally {
-      sincronizando = false;
-      if (aoSincronizar) aoSincronizar();
+      sincronizando = false; avisar();
       if (pendente) { pendente = false; sincronizar(); }
     }
+    return ok;
   }
   // Ao voltar para o site (outra aba, celular desbloqueado), busca o que mudou em outros aparelhos.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
   window.addEventListener('online', () => sincronizar());
+
+  let recuperandoSenha = false;
+  if (sb) {
+    sb.auth.onAuthStateChange((evento, sessao) => {
+      const antes = USUARIO && USUARIO.id;
+      USUARIO = sessao ? sessao.user : null;
+      if (evento === 'PASSWORD_RECOVERY') { recuperandoSenha = true; location.hash = '#/words'; }
+      if (USUARIO && USUARIO.id !== antes) setTimeout(sincronizar, 0);
+      atualizarConta(); avisar();
+    });
+  }
+  // Mostra o primeiro nome do e-mail no topo ("Hi, brunno").
+  function atualizarConta() {
+    const el = document.querySelector('.saudacao');
+    if (!el) return;
+    const nome = USUARIO && USUARIO.email ? USUARIO.email.split('@')[0].split(/[._-]/)[0] : 'Brunno';
+    el.textContent = 'Hi, ' + nome.charAt(0).toUpperCase() + nome.slice(1);
+  }
   const CLASSES = { subst: 'Substantivo', verbo: 'Verbo', adj: 'Adjetivo', outro: 'Expressão / outra' };
   const TEMA_VOCAB = { id: 'vocab', titulo: 'My Words', icone: 'licoes' };
 
@@ -619,47 +621,106 @@
       msg.textContent = `${ok} palavra(s) incluída(s).${falhas.length ? ` Não foi possível buscar ${falhas.length}; elas ficaram no campo para tentar de novo.` : ''}`;
     };
 
+    const TRADUZ_ERRO = m => {
+      m = String(m || '');
+      if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+      if (/Email not confirmed/i.test(m)) return 'Confirme o seu e-mail primeiro: abra o link que enviamos e depois entre aqui.';
+      if (/already registered|already been registered/i.test(m)) return 'Esse e-mail já tem conta. Use "Entrar".';
+      if (/Password should be at least/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
+      if (/rate limit|too many/i.test(m)) return 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+      if (/valid email|invalid format/i.test(m)) return 'Digite um e-mail válido.';
+      if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Sem conexão com a internet.';
+      return m;
+    };
+    let modoConta = 'entrar';
     function desenharSync() {
       const el = $('#sync');
       if (!el) return;
-      if (!SYNC.codigo) {
+      if (!sb) { el.innerHTML = '<b>Minha conta</b><p class="aviso erro">Não foi possível carregar o sistema de contas (sem internet?).</p>'; return; }
+      if (USUARIO && recuperandoSenha) {
         el.innerHTML = `
-          <div class="sync-tit"><b>Salvar na base de dados</b><span class="sync-estado off">Desativado</span></div>
-          <p>Hoje as palavras ficam só neste navegador. Ative para guardá-las na base de dados e vê-las em qualquer navegador ou aparelho.</p>
-          <div class="acoes"><button class="btn laranja pequeno" id="sync-ativar">Ativar e criar meu código</button></div>
-          <div class="sync-entrar">
-            <label>Já ativou em outro aparelho? Digite o código:</label>
-            <div class="linha-nova"><input class="campo" id="sync-cod" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" spellcheck="false"><button class="btn claro" id="sync-conectar">Conectar</button></div>
-            <p class="aviso" id="sync-msg"></p>
-          </div>`;
-        $('#sync-ativar').onclick = () => { SYNC = { codigo: novoCodigo() }; salvarSync(); desenharSync(); sincronizar(); };
-        $('#sync-conectar').onclick = () => {
-          const c = formatarCodigo($('#sync-cod').value);
-          if (!c) { $('#sync-msg').textContent = 'O código tem 20 letras e números (os hífens são opcionais).'; $('#sync-msg').classList.add('erro'); return; }
-          SYNC = { codigo: c }; salvarSync(); desenharSync(); sincronizar();
+          <div class="sync-tit"><b>Nova senha</b></div>
+          <form class="conta-form" id="conta-nova" autocomplete="on">
+            <label>Nova senha<input class="campo" type="password" id="c-nova" minlength="6" required autocomplete="new-password"></label>
+            <button class="btn laranja" type="submit">Salvar nova senha</button>
+            <p class="aviso" id="c-msg"></p>
+          </form>`;
+        $('#conta-nova').onsubmit = async ev => {
+          ev.preventDefault();
+          const { error } = await sb.auth.updateUser({ password: $('#c-nova').value });
+          if (error) { $('#c-msg').textContent = TRADUZ_ERRO(error.message); $('#c-msg').classList.add('erro'); return; }
+          recuperandoSenha = false; desenharSync();
         };
         return;
       }
+      if (USUARIO) {
+        el.innerHTML = `
+          <div class="sync-tit"><b>Minha conta</b><span class="sync-estado ${estadoSync.erro ? 'erro' : 'on'}">${estadoSync.erro ? 'Sem conexão' : 'Conectado'}</span></div>
+          <p>Entrou como <b>${esc(USUARIO.email || '')}</b>. As palavras ficam salvas na sua conta e aparecem em qualquer navegador em que você entrar.</p>
+          <p class="aviso ${estadoSync.erro ? 'erro' : ''}">${esc(estadoSync.txt || '')}</p>
+          <div class="acoes">
+            <button class="btn claro pequeno" id="conta-sync">Sincronizar agora</button>
+            <button class="btn claro pequeno" id="conta-sair">Sair</button>
+          </div>`;
+        $('#conta-sync').onclick = () => sincronizar();
+        $('#conta-sair').onclick = async () => {
+          const ok = await sincronizar();
+          if (!ok && !confirm('Não foi possível salvar as últimas mudanças na conta. Sair mesmo assim? Elas serão perdidas.')) return;
+          if (ok && !confirm('Sair da conta neste navegador? As palavras continuam salvas na sua conta e saem deste navegador.')) return;
+          await sb.auth.signOut();
+          PAL = []; REMOV = []; salvarLocal(); estadoSync = { txt: '', erro: false };
+          desenhar(); desenharSync();
+        };
+        return;
+      }
+      const criar = modoConta === 'criar';
       el.innerHTML = `
-        <div class="sync-tit"><b>Salvar na base de dados</b><span class="sync-estado ${estadoSync.erro ? 'erro' : 'on'}">${estadoSync.erro ? 'Sem conexão' : 'Ativo'}</span></div>
-        <p class="aviso ${estadoSync.erro ? 'erro' : ''}">${esc(estadoSync.txt || 'As palavras são salvas na base de dados a cada alteração.')}</p>
-        <div class="sync-codigo"><span>Seu código</span><code>${esc(SYNC.codigo)}</code></div>
-        <p class="aviso">Para ver as palavras em outro navegador, abra nele o link abaixo (ou digite o código na página Words). Guarde o código: quem o tiver vê e altera a sua lista.</p>
-        <div class="acoes">
-          <button class="btn pequeno" id="sync-link">Copiar link para outro aparelho</button>
-          <button class="btn claro pequeno" id="sync-agora">Sincronizar agora</button>
-          <button class="btn claro pequeno" id="sync-sair">Desconectar este navegador</button>
-        </div>`;
-      $('#sync-link').onclick = async () => {
-        const b = $('#sync-link');
-        try { await navigator.clipboard.writeText(linkSync()); b.textContent = 'Link copiado!'; }
-        catch (e) { prompt('Copie o link:', linkSync()); }
-        setTimeout(() => { const x = $('#sync-link'); if (x) x.textContent = 'Copiar link para outro aparelho'; }, 2500);
+        <div class="sync-tit"><b>Minha conta</b><span class="sync-estado off">Não conectado</span></div>
+        <p>${PAL.length ? 'As palavras estão só neste navegador. ' : ''}Entre na sua conta (ou crie uma) para salvar as palavras e vê-las em qualquer navegador ou aparelho.</p>
+        <div class="abas-conta">
+          <button class="${criar ? '' : 'ativa'}" data-modo="entrar" type="button">Entrar</button>
+          <button class="${criar ? 'ativa' : ''}" data-modo="criar" type="button">Criar conta</button>
+        </div>
+        <form class="conta-form" id="conta-form" autocomplete="on">
+          <label>E-mail<input class="campo" type="email" id="c-email" required autocomplete="email" autocapitalize="off" spellcheck="false"></label>
+          <label>Senha${criar ? ' (mínimo de 6 caracteres)' : ''}<input class="campo" type="password" id="c-senha" minlength="6" required autocomplete="${criar ? 'new-password' : 'current-password'}"></label>
+          <button class="btn laranja" type="submit" id="c-btn">${criar ? 'Criar conta' : 'Entrar'}</button>
+          ${criar ? '' : '<button class="link" type="button" id="c-esqueci">Esqueci a senha</button>'}
+          <p class="aviso" id="c-msg"></p>
+        </form>`;
+      el.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => { modoConta = b.dataset.modo; desenharSync(); });
+      const msg = (t, erro) => { $('#c-msg').textContent = t; $('#c-msg').classList.toggle('erro', !!erro); };
+      const voltar = location.origin + location.pathname;
+      $('#conta-form').onsubmit = async ev => {
+        ev.preventDefault();
+        const email = $('#c-email').value.trim(), senha = $('#c-senha').value;
+        $('#c-btn').disabled = true; msg(criar ? 'Criando a conta...' : 'Entrando...');
+        try {
+          if (criar) {
+            const { data, error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: voltar } });
+            if (error) throw error;
+            if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('already registered');
+            if (!data.session) {
+              modoConta = 'entrar'; desenharSync();
+              $('#c-email').value = email;
+              msg(`Conta criada. Enviamos um e-mail para ${email}: abra o link de confirmação e depois entre aqui com a sua senha.`);
+              return;
+            }
+          } else {
+            const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+            if (error) throw error;
+          }
+        } catch (e) {
+          msg(TRADUZ_ERRO(e.message), true);
+        }
+        const b = $('#c-btn'); if (b) b.disabled = false;
       };
-      $('#sync-agora').onclick = () => sincronizar();
-      $('#sync-sair').onclick = () => {
-        if (!confirm('Desconectar este navegador da base de dados? As palavras continuam aqui, mas deixam de ser sincronizadas.')) return;
-        SYNC = {}; salvarSync(); estadoSync = { txt: '', erro: false }; desenharSync();
+      const esq = $('#c-esqueci');
+      if (esq) esq.onclick = async () => {
+        const email = $('#c-email').value.trim();
+        if (!email) { msg('Digite o seu e-mail acima e clique de novo em "Esqueci a senha".', true); return; }
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: voltar });
+        msg(error ? TRADUZ_ERRO(error.message) : `Enviamos um e-mail para ${email} com o link para criar uma nova senha.`, !!error);
       };
     }
     aoSincronizar = () => { if (!$('#lista-pal')) return; desenhar(); desenharSync(); };
@@ -1031,13 +1092,8 @@
     const [pag, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
     document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('ativo', a.dataset.id === pag));
     S = null; aoSincronizar = null;
-    // Link de outro aparelho: #/sync/<código> conecta este navegador à mesma lista.
-    if (pag === 'sync') {
-      const c = formatarCodigo(arg);
-      if (c) { SYNC = { codigo: c }; salvarSync(); }
-      history.replaceState(null, '', '#/words');
-      return rota();
-    }
+    // Retorno do e-mail de confirmação ou de nova senha: o Supabase lê os dados do endereço.
+    if (/access_token=|error_description=/.test(location.hash)) { paginaDashboard(); return; }
     if (pag === 'lessons') paginaLicoes(arg);
     else if (pag === 'practice') arg ? iniciarSessao(arg) : paginaPratica();
     else if (pag === 'profile') paginaPerfil();
@@ -1054,5 +1110,5 @@
   });
   atualizarTopo();
   rota();
-  if (location.hash.indexOf('#/words') !== 0) sincronizar();
+  atualizarConta();
 })();

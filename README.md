@@ -15,20 +15,11 @@ No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques 
 - **Practice:** sessões de exercícios por tema, treino misto e revisão de erros. Os exercícios ainda não acertados aparecem primeiro.
 - **Words:** basta digitar a palavra em inglês. O significado e o tipo vêm do Google Tradutor (serviço público, sem chave; reserva: MyMemory), o exemplo vem do Free Dictionary API (dictionaryapi.dev) com tradução, e o passado/particípio dos verbos vem de uma tabela de irregulares no `app.js` (os demais recebem -ed). Tudo pode ser corrigido em "Editar"; sem conexão, os campos aparecem para preenchimento manual. O site cria exercícios com elas: significado, escrever em inglês e completar o exemplo (treino "My Words"), e frases das regras quando a palavra combina (adjetivo com be, verbo com do/did e com may have, substantivo com "It must have been the..."); essas entram também nas sessões dos temas e no treino misto, marcadas com ★. "Copiar lista" gera o texto para enviar ao Claude ou levar a outro aparelho; "Colar uma lista" aceita uma palavra em inglês por linha (o resto é buscado) ou a lista copiada (formato `inglês = significado | tipo | passado | particípio | exemplo | tradução`). As palavras ficam no navegador (chaves `bel-palavras` e `bel-palavras-removidas`) e não são apagadas por "Apagar progresso".
 
-## Base de dados das palavras
+## Conta e base de dados das palavras
 
-Na página Words, "Ativar e criar meu código" passa a salvar as palavras no Supabase (projeto `brunnos-english-lab`, São Paulo, plano gratuito). Cada código de 20 caracteres é um "cofre"; em outro navegador, basta abrir o link copiado (`#/sync/<código>`) ou digitar o código. A cada alteração o site busca a lista da base, junta com a local (vale a versão alterada por último de cada palavra, inclusive remoções) e grava o resultado; também sincroniza ao abrir o site e ao voltar para a aba. Sem conexão, as mudanças ficam no navegador e são enviadas depois.
+Na página Words, o cartão "Minha conta" permite criar uma conta (e-mail e senha, com confirmação por e-mail) e entrar. Com a conta, as palavras ficam no Supabase (projeto `brunnos-english-lab`, São Paulo, plano gratuito), na tabela `palavras_conta`, e aparecem em qualquer navegador em que você entrar. A cada alteração o site busca a lista da conta, junta com a local (vale a versão alterada por último de cada palavra, inclusive remoções) e grava o resultado; também sincroniza ao entrar, ao abrir o site e ao voltar para a aba. Sem conexão, as mudanças ficam no navegador e são enviadas depois. Ao sair, as palavras saem do navegador e continuam na conta. "Esqueci a senha" envia um link para criar uma senha nova.
 
-A tabela `cofres` guarda só o hash do código e não pode ser lida diretamente; o site usa as funções `ler_palavras` e `salvar_palavras` (SQL em `banco/cofres_de_palavras.sql`). A chave publicável em `js/app.js` é pública por natureza. Projetos gratuitos do Supabase são pausados após cerca de uma semana sem uso; nesse caso, reative no painel do Supabase (as palavras continuam salvas nos navegadores enquanto isso).
-- **Profile:** XP, dias seguidos, respostas, porcentagem de acertos e progresso por tema.
-- **Settings:** quantidade de exercícios por sessão e opção de apagar o progresso.
-
-Níveis (escolhidos no Dashboard, em Practice ou em Settings):
-- **Easy:** divide a frase do exercício em partes coloridas (sujeito, auxiliar, negação, verbo principal, modal, have, particípio, complemento) e mostra a fórmula em blocos, com uma dica em português e um exemplo (5 XP por acerto).
-- **Medium:** sem dicas (10 XP).
-- **Hard:** sem dicas, e as lacunas de múltipla escolha passam a ser digitadas (15 XP).
-
-Atalhos: teclas 1 a 4 escolhem a alternativa; Enter confere a resposta e avança.
+Cada usuário só lê e altera a própria linha (RLS; SQL em `banco/palavras_conta.sql`). A biblioteca `supabase-js` é carregada do jsDelivr em `index.html`; a chave publicável em `js/app.js` é pública por natureza. No painel do Supabase (Authentication > URL Configuration), o Site URL precisa ser o endereço do site, para os links dos e-mails voltarem para ele. Projetos gratuitos são pausados após cerca de uma semana sem uso; nesse caso, reative no painel.
 
 ## Temas atuais
 

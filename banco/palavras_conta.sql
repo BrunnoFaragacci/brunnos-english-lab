@@ -1,0 +1,19 @@
+-- Base de dados das palavras (Supabase, projeto "brunnos-english-lab", região sa-east-1). Já aplicada.
+-- Uma linha por conta (Supabase Auth, e-mail e senha). Cada usuário só lê e altera a própria linha.
+create table public.palavras_conta (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  palavras jsonb not null default '[]'::jsonb,
+  atualizado timestamptz not null default now(),
+  constraint palavras_lista check (jsonb_typeof(palavras) = 'array'),
+  constraint palavras_tamanho check (pg_column_size(palavras) < 1000000)
+);
+alter table public.palavras_conta enable row level security;
+revoke all on public.palavras_conta from anon;
+grant select, insert, update on public.palavras_conta to authenticated;
+
+create policy "ler as proprias palavras" on public.palavras_conta
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "criar a propria lista" on public.palavras_conta
+  for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "alterar a propria lista" on public.palavras_conta
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
