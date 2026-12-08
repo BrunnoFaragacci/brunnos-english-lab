@@ -13,7 +13,7 @@ No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques 
 - **Dashboard:** continuar o último tema, treino misto, revisão de erros e os cartões dos temas com o progresso.
 - **Lessons:** o resumo das regras de cada aula.
 - **Practice:** sessões de exercícios por tema, treino misto e revisão de erros. Os exercícios ainda não acertados aparecem primeiro.
-- **Words:** basta digitar a palavra em inglês. O significado e o tipo vêm do Google Tradutor (serviço público, sem chave; reserva: MyMemory), o exemplo vem do Free Dictionary API (dictionaryapi.dev) com tradução, e o passado/particípio dos verbos vem de uma tabela de irregulares no `app.js` (os demais recebem -ed). Tudo pode ser corrigido em "Editar"; sem conexão, os campos aparecem para preenchimento manual. O site cria exercícios com elas: significado, escrever em inglês e completar o exemplo (treino "My Words"), e frases das regras quando a palavra combina (adjetivo com be, verbo com do/did e com may have, substantivo com "It must have been the..."); essas entram também nas sessões dos temas e no treino misto, marcadas com ★. "Copiar lista" gera o texto para enviar ao Claude ou levar a outro aparelho; "Colar uma lista" aceita uma palavra em inglês por linha (o resto é buscado) ou a lista copiada (formato `inglês = significado | tipo | passado | particípio | exemplo | tradução`). As palavras ficam no navegador (chaves `bel-palavras` e `bel-palavras-removidas`) e não são apagadas por "Apagar progresso".
+- **Words:** basta digitar a palavra em inglês. O significado e o tipo vêm do Google Tradutor (serviço público, sem chave; reserva: MyMemory), o exemplo vem do Free Dictionary API (dictionaryapi.dev) com tradução, e o passado/particípio dos verbos vem de uma tabela de irregulares no `app.js` (os demais recebem -ed). Tudo pode ser corrigido em "Editar"; sem conexão, os campos aparecem para preenchimento manual. O site cria exercícios com elas: significado, escrever em inglês e completar o exemplo (treino "My Words"), e frases das regras quando a palavra combina (adjetivo com be, verbo com do/did e com may have, substantivo com "It must have been the...", e todas no Simple Present: verbo com she, adjetivo com are, substantivo com is); essas entram também nas sessões dos temas e no treino misto, marcadas com ★. "Copiar lista" gera o texto para enviar ao Claude ou levar a outro aparelho; "Colar uma lista" aceita uma palavra em inglês por linha (o resto é buscado) ou a lista copiada (formato `inglês = significado | tipo | passado | particípio | exemplo | tradução`). As palavras ficam no navegador (chaves `bel-palavras` e `bel-palavras-removidas`) e não são apagadas por "Apagar progresso".
 
 ## Conta e base de dados das palavras
 
@@ -27,6 +27,7 @@ Cada usuário só lê e altera a própria linha (RLS; SQL em `banco/palavras_con
 |---|---|---|
 | `js/temas/auxiliares.js` | Auxiliary Foundations | 30 |
 | `js/temas/hipotese-passado.js` | Past Hypothesis | 29 |
+| `js/temas/simple-present.js` | Simple Present | 29 |
 
 ## Como acrescentar um tema novo
 
@@ -35,7 +36,7 @@ Cada usuário só lê e altera a própria linha (RLS; SQL em `banco/palavras_con
    - `partes` (opcional, em cada exercício): a frase mostrada, dividida em pedaços com o papel de cada um, como `[['He', 'suj'], ['lives', 'vp'], ['in Santos', 'comp']]`. Um terceiro item troca o nome mostrado embaixo: `['is', 'aux', 'Auxiliar (be)']`.
    - Papéis disponíveis (cada um com a sua cor): `suj`, `aux`, `neg`, `vp`, `modal`, `have`, `part`, `comp` e `pont` (pontuação, sem nome).
    - Em lacunas de múltipla escolha com mais de uma resposta possível, `aceitas: [...]` lista as outras respostas válidas quando a lacuna é digitada (Hard).
-2. Incluir o arquivo em `index.html`, antes de `js/app.js`:
+2. Incluir o arquivo em `index.html`, antes de `js/app.js`, e trocar o `?v=` de todos os arquivos (faz os navegadores baixarem a versão nova):
    `<script src="js/temas/novo-tema.js"></script>`
 
 Cada `id` de exercício precisa ser único, pois o progresso é guardado por ele.

@@ -212,6 +212,17 @@
     const [pa, pp] = IRREGULARES[pri.toLowerCase()] || [regular(pri), regular(pri)];
     return pa ? [pa + fim, pp + fim] : ['', ''];
   }
+  // Forma de he/she/it: works, watches, studies, has. Em "give up", muda a primeira palavra.
+  function terceiraPessoa(v) {
+    const [pri, ...resto] = v.trim().split(/\s+/);
+    let t;
+    if (/^have$/i.test(pri)) t = 'has';
+    else if (/[^aeiou]y$/i.test(pri)) t = pri.slice(0, -1) + 'ies';
+    else if (/^[^aeiou]*u?[aeiou]z$/i.test(pri)) t = pri + 'zes'; // quiz: quizzes
+    else if (/(s|x|z|ch|sh|o)$/i.test(pri)) t = pri + 'es';
+    else t = pri + 's';
+    return [t].concat(resto).join(' ');
+  }
   // Auxiliares e modais não entram nas frases de do/does/did.
   const NAO_VERBO_COMUM = new Set(['be', 'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'will', 'would', 'ought']);
 
@@ -330,6 +341,9 @@
 
       // 4. A palavra dentro das regras das aulas, quando ela combina.
       if (w.classe === 'adj') {
+        add({ id: pre + 'sp', tema: 'simple-present', f: ['be'], partes: [['You', 'suj'], ['___', 'aux', 'To be'], [w.en, 'comp']],
+          tipo: 'escolha', rotulo: 'Complete a frase', enunciado: 'Use o verbo "to be" no presente:', frase: `You ___ ${w.en}.`, traducao: significado,
+          opcoes: ['are', 'is', 'am', 'be'], resposta: 'are', explicacao: 'you + are.' });
         add({ id: pre + 'int', tema: 'auxiliares', f: ['int_aux'], partes: [['She', 'suj'], ['is', 'aux', 'Auxiliar (be)'], [w.en, 'comp']],
           tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `She is ${w.en}.`, traducao: significado,
           resposta: [`Is she ${w.en}?`], explicacao: 'A frase já tem AUX (is). Basta inverter: Is she ...?' });
@@ -340,6 +354,9 @@
           tipo: 'escolha', rotulo: 'Complete a frase', frase: `He must have ___ ${w.en}.`, traducao: significado,
           opcoes: ['been', 'be', 'was', 'being'], resposta: 'been', explicacao: 'Depois de must have vem o particípio: be vira been.' });
       } else if (w.classe === 'subst') {
+        add({ id: pre + 'sp', tema: 'simple-present', f: ['be'], partes: [['It', 'suj'], ['___', 'aux', 'To be'], ['the ' + n, 'comp']],
+          tipo: 'escolha', rotulo: 'Complete a frase', enunciado: 'Use o verbo "to be" no presente:', frase: `It ___ the ${n}.`, traducao: significado,
+          opcoes: ['is', 'are', 'am', 'be'], resposta: 'is', explicacao: 'it + is.' });
         add({ id: pre + 'int', tema: 'auxiliares', f: ['int_do_pres'], partes: [['They', 'suj'], ['have', 'vp', 'Verbo principal (ter)'], ['the ' + n, 'comp']],
           tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `They have the ${n}.`, traducao: significado,
           resposta: [`Do they have the ${n}?`], explicacao: 'Aqui have é o verbo principal (ter), não o auxiliar. Sem AUX, criamos o do: Do they have...?' });
@@ -348,6 +365,12 @@
           tipo: 'ordenar', rotulo: 'Monte a frase', traducao: `Só pode ter sido ${w.pt}! (${n})`,
           resposta: `It must have been the ${n}!`, extras: ['has', 'be'], explicacao: 'must have + been: quase certeza sobre o passado.' });
       } else if (w.classe === 'verbo' && !NAO_VERBO_COMUM.has(v.split(/\s+/)[0].toLowerCase())) {
+        const v3 = terceiraPessoa(v), [v1, ...particula] = v.split(/\s+/), comFim = x => [x].concat(particula).join(' ');
+        const regra3 = /^have$/i.test(v1) ? 'has' : /ies$/.test(v3.split(' ')[0]) && /y$/i.test(v1) ? 'ies' : /(s|x|z|ch|sh|o)$/i.test(v1) ? 'es' : 's';
+        add({ id: pre + 'sp', tema: 'simple-present', f: [regra3], partes: [['She', 'suj'], ['___', 'vp']],
+          tipo: 'escolha', rotulo: 'Complete a frase', enunciado: `Use o verbo "${v}" no presente:`, frase: 'She ___.', traducao: significado,
+          opcoes: unicos([v3, v, comFim(v1 + 's'), comFim(v1 + 'es'), comFim(v1 + 'ies')]).slice(0, 4), resposta: v3,
+          explicacao: `Com he, she e it, ${v} vira ${v3}.` });
         add({ id: pre + 'int', tema: 'auxiliares', f: ['int_do_pres'], partes: [['They', 'suj'], [v, 'vp']],
           tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: `They ${v}.`, traducao: significado,
           resposta: [`Do they ${v}?`], explicacao: `Sem AUX, criamos o do: Do they ${v}?` });
@@ -590,7 +613,7 @@
               <div><b class="en">${esc(w.en)}</b> <span class="pt">${esc(w.pt)}</span> <span class="chip">${esc(CLASSES[w.classe] || '')}</span></div>
               ${w.classe === 'verbo' && (w.passado || w.participio) ? `<small>${esc(verboBase(w))} · ${esc(w.passado || '?')} · ${esc(w.participio || '?')}</small>` : ''}
               ${w.exemplo ? `<small class="exemplo">${esc(w.exemplo)}${w.exemploPt ? ` <i>(${esc(w.exemploPt)})</i>` : ''}</small>` : ''}
-              <small class="uso">${certos}/${meus.length} exercícios acertados${nosTemas.length ? ` · aparece em ${esc(nosTemas.join(' e '))}` : ''}</small>
+              <small class="uso">${certos}/${meus.length} exercícios acertados${nosTemas.length ? ` · aparece em ${esc(nosTemas.join(', '))}` : ''}</small>
             </div>
             <div class="item-acoes">
               <button class="btn claro pequeno" data-editar="${w.id}">Editar</button>
