@@ -42,6 +42,18 @@
       blocos: [['Sujeito', 'suj'], ['have / has', 'vp'], ['Resto da frase', 'comp']],
       dica: 'have com I, you, we e they; has com he, she e it. Não existe "haves".',
       exemplo: [['The house', 'suj'], ['has', 'vp', 'have vira has'], ['two doors', 'comp']]
+    },
+    neg: {
+      titulo: 'Negativa: don\'t / doesn\'t + verbo normal',
+      blocos: [['Sujeito', 'suj'], ['don\'t / doesn\'t', 'aux', 'Auxiliar (do + not)'], ['Verbo normal', 'vp'], ['Resto da frase', 'comp']],
+      dica: 'don\'t com I, you, we e they; doesn\'t com he, she e it. Com o auxiliar na frase, o verbo volta à forma normal: He doesn\'t work (sem -s).',
+      exemplo: [['He', 'suj'], ['doesn\'t', 'aux', 'Auxiliar'], ['work', 'vp', 'verbo normal'], ['in an office', 'comp']]
+    },
+    perg: {
+      titulo: 'Pergunta: Do / Does + sujeito + verbo normal?',
+      blocos: [['Do / Does', 'aux', 'Auxiliar'], ['Sujeito', 'suj'], ['Verbo normal', 'vp'], ['Resto da frase', 'comp'], ['?', 'pont']],
+      dica: 'Do com I, you, we e they; Does com he, she e it. O verbo fica na forma normal: Does she like...? (sem -s).',
+      exemplo: [['Does', 'aux', 'Auxiliar'], ['she', 'suj'], ['like', 'vp', 'verbo normal'], ['music', 'comp'], ['?', 'pont']]
     }
   },
   formulasPadrao: ['base', 's'],
@@ -134,6 +146,28 @@
     { id: 'sp-o2', f: ['base'], partes: [['Eles', 'suj'], ['trabalham', 'vp'], ['em Santos', 'comp']], tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Eles trabalham em Santos.',
       resposta: 'They work in Santos.', extras: ['works', 'is'], explicacao: 'Com they, o verbo não muda: work.' },
     { id: 'sp-o3', f: ['ies'], partes: [['O avião', 'suj', 'Sujeito (= it)'], ['voa', 'vp'], ['para São Paulo', 'comp']], tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'O avião voa para São Paulo.',
-      resposta: 'The plane flies to São Paulo.', extras: ['fly', 'flys'], explicacao: 'the plane = it; fly vira flies.' }
+      resposta: 'The plane flies to São Paulo.', extras: ['fly', 'flys'], explicacao: 'the plane = it; fly vira flies.' },
+
+    // ---- revisão da folha de exercícios (dezembro de 2026): o texto da Anna, negativas e perguntas ----
+    { id: 'sp-30', f: ['s'], partes: [['Anna', 'suj', 'Sujeito (= she)'], ['___', 'vp'], ['in a small house near the ocean', 'comp']], tipo: 'escolha', rotulo: 'Complete a frase', enunciado: 'Use o verbo "live":', frase: 'Anna ___ in a small house near the ocean.', traducao: 'A Anna mora em uma casinha perto do oceano.',
+      opcoes: ['lives', 'live', 'livies', 'living'], resposta: 'lives', explicacao: 'Anna = she: verbo + S. Live vira lives.' },
+    { id: 'sp-31', f: ['neg'], partes: [['She', 'suj'], ['___', 'aux', 'Auxiliar + verbo'], ['a car', 'comp']], tipo: 'escolha', rotulo: 'Complete a frase', frase: 'She ___ a car, so she rides her bike everywhere.', traducao: 'Ela não tem carro, então anda de bicicleta para todo lado.',
+      opcoes: ['doesn\'t have', 'don\'t have', 'doesn\'t has', 'not has'], resposta: 'doesn\'t have', explicacao: 'she + doesn\'t, e o verbo volta à forma normal: have (não has).' },
+    { id: 'sp-32', f: ['neg'], partes: [['He', 'suj'], ['works', 'vp'], ['in an office', 'comp']], tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: 'He works in an office.',
+      resposta: ['He does not work in an office.'], explicacao: 'he + doesn\'t, e works volta a work: He doesn\'t work in an office.' },
+    { id: 'sp-33', f: ['neg'], partes: [['They', 'suj'], ['live', 'vp'], ['in Miami', 'comp']], tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: 'They live in Miami.',
+      resposta: ['They do not live in Miami.'], explicacao: 'they + don\'t, e o verbo não muda: They don\'t live in Miami.' },
+    { id: 'sp-34', f: ['perg'], partes: [['She', 'suj'], ['likes', 'vp'], ['music', 'comp']], tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: 'She likes music.',
+      resposta: ['Does she like music?'], explicacao: 'she pede Does, e likes volta a like: Does she like music?' },
+    { id: 'sp-35', f: ['perg'], partes: [['You', 'suj'], ['have', 'vp'], ['a brother', 'comp']], tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na INTERROGATIVA:', frase: 'You have a brother.',
+      resposta: ['Do you have a brother?'], explicacao: 'you pede Do: Do you have a brother?' },
+    { id: 'sp-36', f: ['es'], partes: [['She', 'suj'], ['___', 'vp'], ['Spanish at a local college', 'comp']], tipo: 'escolha', rotulo: 'Complete a frase', enunciado: 'Use o verbo "teach":', frase: 'For work, she ___ Spanish at a local college.', traducao: 'No trabalho, ela ensina espanhol em uma faculdade da região.',
+      opcoes: ['teaches', 'teach', 'teachs', 'teachies'], resposta: 'teaches', explicacao: 'teach termina em CH: verbo + ES.' },
+    { id: 'sp-37', f: ['perg'], partes: [['___', 'aux', 'Auxiliar'], ['you', 'suj'], ['like', 'vp'], ['your job', 'comp']], tipo: 'escolha', rotulo: 'Complete a pergunta', frase: '___ you like your job?', traducao: 'Você gosta do seu trabalho?',
+      opcoes: ['Do', 'Does', 'Is', 'Are'], resposta: 'Do', explicacao: 'Com you, a pergunta começa com Do.' },
+    { id: 'sp-38', f: ['neg'], partes: [['Her students', 'suj', 'Sujeito (= they)'], ['___', 'aux', 'Auxiliar + verbo'], ['perfect Spanish', 'comp']], tipo: 'escolha', rotulo: 'Complete a frase', frase: 'Her students ___ perfect Spanish, but they learn very fast.', traducao: 'Os alunos dela não falam espanhol perfeito, mas aprendem muito rápido.',
+      opcoes: ['don\'t speak', 'doesn\'t speak', 'don\'t speaks', 'not speak'], resposta: 'don\'t speak', explicacao: 'her students = they: don\'t + verbo normal.' },
+    { id: 'sp-39', f: ['perg'], tipo: 'ordenar', rotulo: 'Monte a frase', traducao: 'Ela vende as pinturas dela?',
+      resposta: 'Does she sell her paintings?', extras: ['sells', 'do'], explicacao: 'she pede Does, e o verbo fica normal: sell (sem -s).' }
   ]
 });

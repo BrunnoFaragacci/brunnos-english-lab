@@ -472,6 +472,10 @@
           tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: `We ${v}.`, traducao: significado,
           resposta: [`We do not ${v}.`], explicacao: `Sem AUX, criamos o do antes do not: We do not (don't) ${v}.` });
         if (w.passado) {
+          add({ id: pre + 'past', tema: 'simple-past', f: ['afirmativa'], partes: [['She', 'suj'], ['___', 'vp'], ['yesterday', 'comp']],
+            tipo: 'escolha', rotulo: 'Complete a frase', enunciado: `Use o verbo "${v}" no passado:`, frase: 'She ___ yesterday.', traducao: significado,
+            opcoes: unicos([w.passado, v, v3, comFim(v1 + 'ed')]).slice(0, 4), resposta: w.passado,
+            explicacao: `No passado, ${v} vira ${w.passado}.` });
           add({ id: pre + 'negp', tema: 'auxiliares', f: ['neg_do_past'], partes: [['She', 'suj'], [w.passado, 'vp', 'Verbo no passado']],
             tipo: 'escrever', rotulo: 'Transforme', enunciado: 'Escreva na NEGATIVA:', frase: `She ${w.passado}.`, traducao: significado,
             resposta: [`She did not ${v}.`], explicacao: `No passado, use did not, e o verbo volta para a forma normal: ${w.passado} vira ${v}.` });

@@ -13,7 +13,7 @@ No celular ou no computador, pelo endereço acima. Localmente, dê dois cliques 
 - **Dashboard:** cartão "Treino de hoje" (sessão do dia montada automaticamente: revisões vencidas, exercícios novos e 2 de ditado, com barra de composição), continuar o último tema, treino misto, revisão de hoje e os cartões dos temas com o progresso.
 - **Lessons:** o resumo das regras de cada aula.
 - **Practice:** treino de hoje, sessões de exercícios por tema, treino misto, ditado (listening) e revisão de hoje. Os exercícios ainda não acertados aparecem primeiro.
-- **Words:** basta digitar a palavra em inglês. O significado e o tipo vêm do Google Tradutor (serviço público, sem chave; reserva: MyMemory), o exemplo vem do Free Dictionary API (dictionaryapi.dev) com tradução, e o passado/particípio dos verbos vem de uma tabela de irregulares no `app.js` (os demais recebem -ed). Tudo pode ser corrigido em "Editar"; sem conexão, os campos aparecem para preenchimento manual. O site cria exercícios com elas: significado, escrever em inglês e completar o exemplo (treino "My Words"), e frases das regras quando a palavra combina (adjetivo com be, verbo com do/did e com may have, substantivo com "It must have been the...", e todas no Simple Present: verbo com she, adjetivo com are, substantivo com is); essas entram também nas sessões dos temas e no treino misto, marcadas com ★. "Copiar lista" gera o texto para enviar ao Claude ou levar a outro aparelho; "Colar uma lista" aceita uma palavra em inglês por linha (o resto é buscado) ou a lista copiada (formato `inglês = significado | tipo | passado | particípio | exemplo | tradução`). As palavras ficam no navegador (chaves `bel-palavras` e `bel-palavras-removidas`) e não são apagadas por "Apagar progresso".
+- **Words:** basta digitar a palavra em inglês. O significado e o tipo vêm do Google Tradutor (serviço público, sem chave; reserva: MyMemory), o exemplo vem do Free Dictionary API (dictionaryapi.dev) com tradução, e o passado/particípio dos verbos vem de uma tabela de irregulares no `app.js` (os demais recebem -ed). Tudo pode ser corrigido em "Editar"; sem conexão, os campos aparecem para preenchimento manual. O site cria exercícios com elas: significado, escrever em inglês e completar o exemplo (treino "My Words"), e frases das regras quando a palavra combina (adjetivo com be, verbo com do/did e com may have, substantivo com "It must have been the...", todas no Simple Present: verbo com she, adjetivo com are, substantivo com is; e verbo no Simple Past: She ___ yesterday); essas entram também nas sessões dos temas e no treino misto, marcadas com ★. "Copiar lista" gera o texto para enviar ao Claude ou levar a outro aparelho; "Colar uma lista" aceita uma palavra em inglês por linha (o resto é buscado) ou a lista copiada (formato `inglês = significado | tipo | passado | particípio | exemplo | tradução`). As palavras ficam no navegador (chaves `bel-palavras` e `bel-palavras-removidas`) e não são apagadas por "Apagar progresso".
 
 ## Revisão espaçada, áudio e ditado (Fase 2)
 
@@ -34,7 +34,10 @@ Cada usuário só lê e altera a própria linha (RLS; SQL em `banco/palavras_con
 |---|---|---|
 | `js/temas/auxiliares.js` | Auxiliary Foundations | 30 |
 | `js/temas/hipotese-passado.js` | Past Hypothesis | 29 |
-| `js/temas/simple-present.js` | Simple Present | 29 |
+| `js/temas/simple-present.js` | Simple Present | 39 |
+| `js/temas/simple-past.js` | Simple Past | 32 |
+
+O Simple Past entrou em 20/12/2026, a partir das aulas do Brunno (Simple Past + pronúncia do -ED): usos, did/didn't, was/were, ortografia do -ed e os três sons do -ed (/id/, /t/, /d/), com 8 exercícios de pronúncia usando o botão Ouvir. Na mesma leva, o Simple Present ganhou 10 exercícios da folha de revisão (o texto da Anna, negativas com don't/doesn't e perguntas com do/does) e as fórmulas de negativa e pergunta para o nível Easy.
 
 ## Como acrescentar um tema novo
 
