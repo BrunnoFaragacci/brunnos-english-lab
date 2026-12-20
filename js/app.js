@@ -8,7 +8,7 @@
   const conteudo = $('#conteudo');
 
   /* ---------------- progresso ---------------- */
-  const padrao = () => ({ xp: 0, ultimoDia: null, sequencia: 0, acertos: {}, erros: {}, respondidas: 0, certas: 0, tamanhoSessao: 10, ultimoTema: null, nivel: 'medio' });
+  const padrao = () => ({ xp: 0, ultimoDia: null, sequencia: 0, acertos: {}, erros: {}, revisao: {}, respondidas: 0, certas: 0, tamanhoSessao: 10, ultimoTema: null, nivel: 'medio' });
   const NIVEIS = {
     facil: { nome: 'Easy', desc: 'Mostra a fórmula e as partes da frase', xp: 5 },
     medio: { nome: 'Medium', desc: 'Sem dicas', xp: 10 },
@@ -23,6 +23,42 @@
   const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const sequenciaAtual = () => (P.ultimoDia === hoje() || P.ultimoDia === ontem()) ? P.sequencia : 0;
+
+  /* ---------------- revisão espaçada ---------------- */
+  // Cada exercício respondido ganha um vencimento: acertando, ele volta em
+  // 1, 3, 7, 15, 30 e depois 60 dias; errando, volta amanhã e a etapa zera.
+  // P.revisao[id] = { etapa, vence }: etapa é o índice do próximo intervalo.
+  const INTERVALOS_REVISAO = [1, 3, 7, 15, 30, 60];
+  const fmtData = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const somarDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return fmtData(d); };
+  // Número estável a partir do id (para espalhar vencimentos e montar o treino do dia).
+  const hashTexto = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
+
+  // Migração suave: quem já tinha acertos/erros antes da revisão espaçada entra
+  // no sistema sem enxurrada (acertos espalhados em 7 dias, erros vencendo hoje).
+  function garantirRevisao() {
+    if (!P.revisao || typeof P.revisao !== 'object' || Array.isArray(P.revisao)) P.revisao = {};
+    Object.keys(P.erros || {}).forEach(id => {
+      if (!P.revisao[id]) P.revisao[id] = { etapa: 0, vence: hoje() };
+    });
+    Object.keys(P.acertos || {}).forEach(id => {
+      if (!P.revisao[id]) P.revisao[id] = { etapa: 1, vence: somarDias(hashTexto(id) % 7) };
+    });
+  }
+
+  // Registra a resposta e devolve em quantos dias o exercício volta.
+  function registrarRevisao(id, certo) {
+    garantirRevisao();
+    if (!certo) {
+      P.revisao[id] = { etapa: 0, vence: somarDias(1) };
+      return 1;
+    }
+    const atual = P.revisao[id];
+    const etapa = atual ? Math.min(atual.etapa || 0, INTERVALOS_REVISAO.length - 1) : 0;
+    const dias = INTERVALOS_REVISAO[etapa];
+    P.revisao[id] = { etapa: Math.min(etapa + 1, INTERVALOS_REVISAO.length - 1), vence: somarDias(dias) };
+    return dias;
+  }
   function marcarDia() {
     const h = hoje();
     if (P.ultimoDia === h) return;
@@ -92,10 +128,13 @@
     m.respondidas = Math.max(local.respondidas || 0, r.respondidas || 0);
     m.certas = Math.max(local.certas || 0, r.certas || 0);
     m.acertos = Object.assign({}, velho.acertos, novo.acertos);
+    // Revisão espaçada: vale a do aparelho usado por último, sem perder ids do outro.
+    m.revisao = Object.assign({}, velho.revisao, novo.revisao);
     if ((velho.ultimoDia || '') > (novo.ultimoDia || '')) { m.ultimoDia = velho.ultimoDia; m.sequencia = velho.sequencia; }
     else if (velho.ultimoDia === novo.ultimoDia) m.sequencia = Math.max(velho.sequencia || 0, novo.sequencia || 0);
     m.mod = Math.max(local.mod || 0, r.mod || 0);
     P = m;
+    garantirRevisao();
   }
 
   let syncTimer = null, sincronizando = false, pendente = false;
@@ -165,12 +204,67 @@
   const porId = id => id === 'vocab' ? TEMA_VOCAB : TEMAS.find(t => t.id === id);
   const todosExercicios = () => TEMAS.flatMap(t => t.exercicios.map(e => Object.assign({ tema: t.id }, e))).concat(exerciciosDasPalavras());
   const pctTema = t => Math.round(100 * t.exercicios.filter(e => P.acertos[e.id]).length / Math.max(1, t.exercicios.length));
-  const qtdErros = () => todosExercicios().filter(e => P.erros[e.id]).length;
+  // Exercícios cuja revisão venceu (vence hoje ou antes).
+  const vencidos = () => {
+    garantirRevisao();
+    const h = hoje();
+    return todosExercicios().filter(e => P.revisao[e.id] && P.revisao[e.id].vence <= h);
+  };
+  // A revisão do dia: os vencidos; sem vencidos, os erros pendentes.
+  const listaRevisao = () => {
+    const v = vencidos();
+    return v.length ? v : todosExercicios().filter(e => P.erros[e.id]);
+  };
 
   /* ---------------- utilidades ---------------- */
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const embaralhar = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const comLacuna = (frase, preenchida) => esc(frase).replace('___', `<span class="lacuna">${preenchida ? esc(preenchida) : '&nbsp;&nbsp;&nbsp;'}</span>`);
+
+  /* ---------------- áudio (voz do navegador) ---------------- */
+  const SVG_SOM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/></svg>';
+  const SVG_CALENDARIO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  const SVG_TARTARUGA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="10" cy="14" rx="7" ry="4.5"/><path d="M6 11.5c1.5-1 6.5-1 8 0M17 12.5c1.8-.8 3.5.2 3.5 1.5 0 1.2-1.5 2-3.2 1.6"/><path d="M5 18l-1.5 2M14 18l1 2"/></svg>';
+  const SVG_FONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="2"/><rect x="17" y="14" width="4" height="7" rx="2"/></svg>';
+
+  // Fala um texto em inglês com a voz do próprio aparelho (sem custo).
+  function falar(texto, velocidade) {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth || !texto) return;
+      synth.cancel();
+      const fala = new SpeechSynthesisUtterance(String(texto));
+      fala.lang = 'en-US';
+      fala.rate = velocidade || 1;
+      const vozes = synth.getVoices ? synth.getVoices() : [];
+      const voz = vozes.find(v => /^en[-_]US/i.test(v.lang)) || vozes.find(v => /^en/i.test(v.lang));
+      if (voz) fala.voice = voz;
+      synth.speak(fala);
+    } catch (e) { /* aparelho sem voz: o exercício continua sem áudio */ }
+  }
+  // Botões de ouvir em qualquer página: data-falar guarda o texto.
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-falar]');
+    if (b) falar(b.dataset.falar, parseFloat(b.dataset.velocidade) || 1);
+  });
+  const btnOuvir = (texto, rotulo, classe) =>
+    `<button type="button" class="${classe || 'btn-ouvir'}" data-falar="${esc(texto)}">${SVG_SOM}<span>${esc(rotulo || 'Ouvir')}</span></button>`;
+
+  // A frase em inglês do exercício, para ouvir antes de responder. Com lacuna,
+  // a voz faz uma pausa no lugar dela, sem revelar a resposta. Exercício sem
+  // frase em inglês (traduzir do português, vocabulário) não tem botão.
+  function fraseParaOuvir(e) {
+    if (!e.frase || /Traduza/.test(e.rotulo || '')) return null;
+    return e.frase.replace('___', '... ');
+  }
+  // A frase correta completa, para ouvir no feedback.
+  function fraseCorreta(e, correta) {
+    if (e.tipo === 'ditado') return e.fraseDitado;
+    if (e.frase && !/Traduza/.test(e.rotulo || '')) return e.frase.replace('___', correta);
+    if (e.tipo === 'ordenar' || e.tipo === 'escrever') return correta;
+    if (e.tipo === 'escolha' && /[.!?]$/.test(correta) && !/[ãõçáéíóúâêôà]/i.test(correta)) return correta;
+    return null;
+  }
 
   // Compara respostas ignorando maiúsculas, pontuação e contrações (doesn't = does not).
   function normalizar(s) {
@@ -394,6 +488,95 @@
   }
   const geradosDoTema = id => exerciciosDasPalavras().filter(e => e.tema === id);
 
+  /* ---------------- ditado (listening) ---------------- */
+  // Exercício de ditado gerado a partir de uma frase conhecida: a frase não
+  // aparece, só o áudio. O id é o do exercício de origem, para a revisão
+  // espaçada ser a mesma.
+  const comoDitado = (origem, frase, traducao) => Object.assign({}, origem, {
+    tipo: 'ditado', rotulo: 'Ditado · Listening & Writing',
+    fraseDitado: frase, traducaoDitado: traducao || '', frase: null, enunciado: null, partes: null, f: []
+  });
+  function ditadosPossiveis() {
+    const porIdDitado = new Map();
+    const add = d => { if (d && d.fraseDitado && !porIdDitado.has(d.id)) porIdDitado.set(d.id, d); };
+    todosExercicios().forEach(e => {
+      if (e.tipo === 'ordenar') add(comoDitado(e, e.resposta, e.traducao));
+      else if (e.tipo === 'escolha' && e.frase && e.frase.includes('___')) {
+        add(comoDitado(e, e.frase.replace('___', e.resposta), e.traducao));
+      } else if (e.tipo === 'escrever' && !e.somenteLacuna) {
+        const resp = [].concat(e.resposta)[0];
+        if (resp && resp.trim().split(/\s+/).length > 2) {
+          add(comoDitado(e, resp, /Traduza/.test(e.rotulo || '') ? e.frase : ''));
+        }
+      }
+    });
+    // Exemplos das palavras do My Words (mesmo id do exercício de completar o exemplo).
+    PAL.forEach(w => {
+      if (w.exemplo) add(comoDitado(
+        { id: `w-${w.id}-ex`, tema: 'vocab', minha: true, palavra: w.en }, w.exemplo, w.exemploPt));
+    });
+    return [...porIdDitado.values()];
+  }
+
+  /* ---------------- treino de hoje ---------------- */
+  // Ordem estável dentro do dia: o cartão e a sessão mostram a mesma composição.
+  const ordemDoDia = lista => lista.slice().sort((a, b) =>
+    hashTexto(hoje() + '|' + a.id) - hashTexto(hoje() + '|' + b.id));
+  // Monta a sessão do dia: até 2 de ditado, revisões vencidas com prioridade e
+  // exercícios novos (preferindo o último tema); faltando de um grupo, completa
+  // com os outros. Sem repetir exercício.
+  function montarTreinoHoje() {
+    const total = P.tamanhoSessao;
+    const todos = todosExercicios();
+    const usados = new Set();
+    const pegar = (lista, n) => {
+      const fora = [];
+      for (const e of lista) {
+        if (fora.length >= n) break;
+        if (!usados.has(e.id)) { usados.add(e.id); fora.push(e); }
+      }
+      return fora;
+    };
+    const venc = ordemDoDia(vencidos());
+    const novosBrutos = todos.filter(e => !P.acertos[e.id] && !P.erros[e.id]);
+    const novos = ordemDoDia(novosBrutos.filter(e => e.tema === P.ultimoTema))
+      .concat(ordemDoDia(novosBrutos.filter(e => e.tema !== P.ultimoTema)));
+    const ditados = ordemDoDia(ditadosPossiveis());
+    const resto = ordemDoDia(todos);
+
+    const nDitado = Math.min(2, total, ditados.length);
+    const restante = total - nDitado;
+    const alvoNovos = restante >= 4 ? Math.max(2, Math.round(restante / 4)) : (restante > 0 ? 1 : 0);
+    let revisoes = pegar(venc, Math.max(0, restante - alvoNovos));
+    let novosSel = pegar(novos, restante - revisoes.length);
+    if (revisoes.length + novosSel.length < restante) {
+      revisoes = revisoes.concat(pegar(venc, restante - revisoes.length - novosSel.length));
+    }
+    let ditadosSel = pegar(ditados, nDitado);
+    let lista = revisoes.concat(novosSel, ditadosSel);
+    if (lista.length < total) {
+      // Completa com novos, vencidos restantes e, por fim, qualquer exercício
+      // (esses últimos contam como revisão no cartão).
+      const extraNovos = pegar(novos, total - lista.length);
+      novosSel = novosSel.concat(extraNovos);
+      lista = lista.concat(extraNovos);
+      const extraRev = pegar(venc.concat(resto), total - lista.length);
+      revisoes = revisoes.concat(extraRev);
+      lista = lista.concat(extraRev);
+    }
+    if (lista.length < total) {
+      const extraDitado = pegar(ditados, total - lista.length);
+      ditadosSel = ditadosSel.concat(extraDitado);
+      lista = lista.concat(extraDitado);
+    }
+    return {
+      lista: embaralhar(lista),
+      revisoes: revisoes.length,
+      novos: novosSel.length,
+      ditados: ditadosSel.length
+    };
+  }
+
   /* ---------------- menu ---------------- */
   const ICONES = {
     dashboard: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -459,6 +642,35 @@
         <div class="tema-topo">${ico('licoes', 'tema-ico')}<h3>My Words</h3></div>
         <p>${n ? `${n} palavra(s) sua(s), em ${ex} exercício(s). Elas também aparecem nos temas, quando combinam com a regra.` : 'Cadastre as palavras novas que você aprender; o site cria exercícios com elas.'}</p>
         <div class="acoes">${ex ? '<a class="btn pequeno" href="#/practice/vocab">Treinar</a>' : ''}<a class="btn ${ex ? 'claro ' : ''}pequeno" href="#/words">${n ? 'Ver palavras' : 'Cadastrar palavras'}</a></div>
+      </div>`;
+  }
+
+  // Cartão "Treino de hoje" (prévia do Gemini): composição da sessão do dia,
+  // com barra segmentada e chips de legenda.
+  function cartaoTreinoHoje() {
+    const t = montarTreinoHoje();
+    const seg = (n, classe) => n ? `<span class="seg ${classe}" style="flex:${n}"></span>` : '';
+    const chip = (n, classe, rotulo) => n ? `<span class="chip-comp ${classe}">${n} ${rotulo}</span>` : '';
+    const partes = [
+      t.revisoes ? `${t.revisoes} ${t.revisoes === 1 ? 'revisão vencida' : 'revisões vencidas'}` : '',
+      t.novos ? `${t.novos} ${t.novos === 1 ? 'novo' : 'novos'}` : '',
+      t.ditados ? `${t.ditados} de ditado` : ''
+    ].filter(Boolean).join(' · ');
+    return `
+      <div class="cartao treino-hoje">
+        <div class="th-corpo">
+          <div class="th-titulo">${SVG_CALENDARIO}<h2>Treino de hoje</h2><span class="selo-diario">DIÁRIO</span></div>
+          <p class="th-linha">${partes || 'Nenhum exercício por enquanto.'}</p>
+          <div class="barra-comp" role="img" aria-label="${esc(partes)}">
+            ${seg(t.revisoes, 'rev')}${seg(t.novos, 'nov')}${seg(t.ditados, 'dit')}
+          </div>
+          <div class="chips-comp">
+            ${chip(t.revisoes, 'rev', t.revisoes === 1 ? 'revisão vencida' : 'revisões vencidas')}
+            ${chip(t.novos, 'nov', t.novos === 1 ? 'novo' : 'novos')}
+            ${chip(t.ditados, 'dit', 'de ditado')}
+          </div>
+        </div>
+        <a class="btn laranja th-comecar" href="#/practice/today">Começar →</a>
       </div>`;
   }
 
@@ -616,6 +828,7 @@
               <small class="uso">${certos}/${meus.length} exercícios acertados${nosTemas.length ? ` · aparece em ${esc(nosTemas.join(', '))}` : ''}</small>
             </div>
             <div class="item-acoes">
+              <button class="btn-ouvir pequeno" data-falar="${esc(w.exemplo ? `${w.en}. ${w.exemplo}` : w.en)}" title="Ouvir a palavra${w.exemplo ? ' e o exemplo' : ''}">${SVG_SOM}<span>Ouvir</span></button>
               <button class="btn claro pequeno" data-editar="${w.id}">Editar</button>
               <button class="btn claro pequeno" data-remover="${w.id}" title="Remover">✕</button>
             </div>
@@ -841,10 +1054,11 @@
 
   function paginaDashboard() {
     const ultimo = porId(P.ultimoTema);
-    const erros = qtdErros();
+    const revisao = listaRevisao().length;
     conteudo.innerHTML = `
       <div class="pagina">
         ${USUARIO ? '' : `<a class="faixa-conta" href="#/account">${ico('estrela')}<span><b>Salve o seu progresso.</b> Entre ou crie uma conta para guardar XP, acertos e palavras e continuar em qualquer aparelho.</span><span class="btn pequeno">Entrar</span></a>`}
+        ${cartaoTreinoHoje()}
         <div class="cartao boasvindas">
           <div>
             <h1>${ultimo ? 'Back to the lab, Brunno.' : 'Let\'s start, Brunno.'}</h1>
@@ -856,7 +1070,7 @@
           <div class="acoes" style="display:flex;gap:10px;flex-wrap:wrap">
             ${ultimo ? `<a class="btn laranja" href="#/practice/${ultimo.id}">Continuar</a>` : ''}
             <a class="btn ${ultimo ? 'claro' : 'laranja'}" href="#/practice/mix">Treino misto</a>
-            ${erros ? `<a class="btn claro" href="#/practice/review">Revisar erros (${erros})</a>` : ''}
+            ${revisao ? `<a class="btn claro" href="#/practice/review">Revisão de hoje (${revisao})</a>` : ''}
           </div>
         </div>
         <h2 class="secao">Level</h2>
@@ -888,11 +1102,13 @@
   }
 
   function paginaPratica() {
-    const erros = qtdErros();
+    const venc = vencidos().length;
+    const revisao = listaRevisao().length;
     conteudo.innerHTML = `
       <div class="pagina">
         <h1>Practice</h1>
         <p class="sub">Sessões de ${P.tamanhoSessao} exercícios. Os que você ainda não acertou aparecem primeiro.</p>
+        ${cartaoTreinoHoje()}
         <h2 class="secao">Level</h2>
         ${seletorNivel()}
         <h2 class="secao">Temas</h2>
@@ -904,9 +1120,14 @@
             <div class="acoes"><a class="btn pequeno" href="#/practice/mix">Começar</a></div>
           </div>
           <div class="cartao tema">
-            <div class="tema-topo">${ico('revisao', 'tema-ico')}<h3>Revisar erros</h3></div>
-            <p>${erros ? `${erros} exercício(s) que você errou e ainda não acertou.` : 'Nenhum erro pendente. Muito bem!'}</p>
-            <div class="acoes">${erros ? '<a class="btn pequeno" href="#/practice/review">Revisar</a>' : '<button class="btn pequeno" disabled>Revisar</button>'}</div>
+            <div class="tema-topo"><span class="tema-ico-svg">${SVG_FONE}</span><h3>Ditado</h3></div>
+            <p>Ouça a frase em inglês e digite o que entendeu, sem ver o texto.</p>
+            <div class="acoes"><a class="btn pequeno" href="#/practice/listening">Começar</a></div>
+          </div>
+          <div class="cartao tema">
+            <div class="tema-topo">${ico('revisao', 'tema-ico')}<h3>Revisão de hoje</h3></div>
+            <p>${venc ? `${venc} exercício(s) com a revisão vencida.` : revisao ? `${revisao} exercício(s) que você errou e ainda não acertou.` : 'Nenhuma revisão vencida. Muito bem!'}</p>
+            <div class="acoes">${revisao ? '<a class="btn pequeno" href="#/practice/review">Revisar</a>' : '<button class="btn pequeno" disabled>Revisar</button>'}</div>
           </div>
           ${cartaoPalavras()}
         </div>
@@ -947,7 +1168,7 @@
             <select class="campo" id="cfg-tam">${[5, 10, 15, 20].map(n => `<option ${n === P.tamanhoSessao ? 'selected' : ''}>${n}</option>`).join('')}</select>
           </div>
           <div class="linha-config">
-            <div><b>Apagar progresso</b><p>Zera XP, dias seguidos, acertos e erros deste navegador.</p></div>
+            <div><b>Apagar progresso</b><p>Zera XP, dias seguidos, acertos, erros e a revisão espaçada deste navegador.</p></div>
             <button class="btn perigo pequeno" id="cfg-zerar">Apagar</button>
           </div>
         </div>
@@ -964,10 +1185,19 @@
   let S = null; // sessão atual
 
   function iniciarSessao(modo) {
-    let lista, titulo;
+    let lista, titulo, pronta = false;
     if (modo === 'review') {
-      lista = embaralhar(todosExercicios().filter(e => P.erros[e.id]));
-      titulo = 'Revisão de erros';
+      lista = embaralhar(listaRevisao());
+      titulo = 'Revisão de hoje';
+      pronta = true;
+    } else if (modo === 'today') {
+      lista = montarTreinoHoje().lista;
+      titulo = 'Treino de hoje';
+      pronta = true;
+    } else if (modo === 'listening') {
+      lista = embaralhar(ditadosPossiveis()).slice(0, P.tamanhoSessao);
+      titulo = 'Ditado';
+      pronta = true;
     } else if (modo === 'mix') {
       lista = todosExercicios(); titulo = 'Treino misto';
     } else if (modo === 'vocab') {
@@ -980,7 +1210,7 @@
       lista = t.exercicios.map(e => Object.assign({ tema: t.id }, e)).concat(geradosDoTema(t.id)); titulo = t.titulo;
       P.ultimoTema = t.id; salvar();
     }
-    if (modo !== 'review') {
+    if (!pronta) {
       // Primeiro os não acertados, depois os demais; cada grupo embaralhado.
       lista = embaralhar(lista.filter(e => !P.acertos[e.id])).concat(embaralhar(lista.filter(e => P.acertos[e.id])));
       lista = embaralhar(lista.slice(0, P.tamanhoSessao));
@@ -1057,9 +1287,19 @@
       S.blocos = embaralhar(e.resposta.split(' ').concat(e.extras || []));
       corpo = `<div class="montagem" id="montagem"></div>
         <div class="blocos">${S.blocos.map((b, k) => `<button class="bloco" data-k="${k}">${esc(b)}</button>`).join('')}</div>`;
+    } else if (e.tipo === 'ditado') {
+      // Ditado: a frase não aparece; só os botões de ouvir e o campo.
+      corpo = `
+        <div class="ditado-acoes">
+          <button type="button" class="btn laranja btn-ditado" data-falar="${esc(e.fraseDitado)}">${SVG_SOM}<span>Ouvir a frase</span></button>
+          <button type="button" class="btn claro btn-ditado" data-falar="${esc(e.fraseDitado)}" data-velocidade="0.7">${SVG_TARTARUGA}<span>Ouvir devagar</span></button>
+        </div>
+        <input class="campo" id="resp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Digite o que você ouviu, em inglês…">`;
     }
 
     const fraseHtml = e.frase ? `<div class="frase">${comLacuna(e.frase)}</div>` : '';
+    const paraOuvir = e.tipo === 'ditado' ? null : fraseParaOuvir(e);
+    const ouvirHtml = paraOuvir ? `<div class="ouvir-linha">${btnOuvir(paraOuvir, 'Ouvir')}</div>` : '';
     const ehTraducao = /Traduza/.test(e.rotulo);
     conteudo.innerHTML = `
       <div class="pagina">
@@ -1072,12 +1312,14 @@
         <div class="cartao exercicio">
           <div class="ex-rotulo">Exercise ${S.i + 1}: ${esc(e.rotulo)} <small>· ${esc((porId(e.tema) || {}).titulo || '')}</small>${e.minha ? ` <span class="tag-palavra" title="Exercício criado com uma palavra sua">★ ${esc(e.palavra)}</span>` : ''}</div>
           ${e.enunciado ? `<div class="ex-enunciado">${esc(e.enunciado)}</div>` : ''}
+          ${e.tipo === 'ditado' ? '<div class="ex-enunciado">Ouça a frase e digite o que você entendeu:</div>' : ''}
           ${fraseHtml}
+          ${ouvirHtml}
           ${e.traducao && !ehTraducao ? `<div class="traducao">${esc(e.traducao)}</div>` : ''}
           ${blocoFormulas(e)}
           ${corpo}
           <div id="feedback"></div>
-          <div class="acoes-ex"><button class="btn" id="btn-acao" disabled>Check Answer</button></div>
+          <div class="acoes-ex"><button class="btn" id="btn-acao" disabled>Check Answer</button>${e.tipo === 'ditado' ? '<button class="btn claro" id="btn-pular">Pular</button>' : ''}</div>
         </div>
       </div>`;
 
@@ -1088,7 +1330,7 @@
         conteudo.querySelectorAll('.opcao').forEach(x => x.classList.remove('sel'));
         b.classList.add('sel'); S.resposta = S.opcoes[+b.dataset.k]; btn.disabled = false;
       });
-    } else if (e.tipo === 'escrever') {
+    } else if (e.tipo === 'escrever' || e.tipo === 'ditado') {
       const campo = $('#resp');
       campo.oninput = () => { btn.disabled = !campo.value.trim(); };
       setTimeout(() => campo.focus(), 30);
@@ -1099,6 +1341,8 @@
       });
     }
     btn.onclick = () => S.respondido ? avancar() : verificar();
+    const pular = $('#btn-pular');
+    if (pular) pular.onclick = () => { if (!S.respondido) avancar(); }; // pular não registra resposta
   }
 
   function desenharMontagem() {
@@ -1125,9 +1369,11 @@
         if (o === e.resposta) b.classList.add('certa');
         else if (o === dada) b.classList.add('errada');
       });
-    } else if (e.tipo === 'escrever') {
+    } else if (e.tipo === 'escrever' || e.tipo === 'ditado') {
       const campo = $('#resp');
-      dada = campo.value; certo = confere(dada, e.resposta); correta = [].concat(e.resposta)[0];
+      dada = campo.value;
+      correta = e.tipo === 'ditado' ? e.fraseDitado : [].concat(e.resposta)[0];
+      certo = confere(dada, e.tipo === 'ditado' ? [correta] : e.resposta);
       campo.disabled = true; campo.classList.add(certo ? 'certa' : 'errada');
     } else {
       dada = S.montagem.map(k => S.blocos[k]).join(' '); certo = confere(dada, e.resposta); correta = e.resposta;
@@ -1147,14 +1393,25 @@
     } else {
       P.erros[e.id] = true;
     }
+    const voltaEm = registrarRevisao(e.id, certo);
     salvar(); atualizarTopo();
 
+    const fraseAudio = fraseCorreta(e, correta);
+    const chipsFeedback = `
+      <div class="chips-feedback">
+        ${fraseAudio ? btnOuvir(fraseAudio, 'Ouvir a frase', 'chip-acao') : ''}
+        <span class="chip-acao estatico">${SVG_CALENDARIO}<span>Volta para revisão ${voltaEm === 1 ? 'amanhã' : `em ${voltaEm} dias`}</span></span>
+      </div>`;
     $('#feedback').innerHTML = `
       <div class="feedback ${certo ? 'certa' : 'errada'}">
-        <div class="titulo">${certo ? `✓ Correct answer! +${ganho} XP` : '✕ Not quite.'}</div>
+        <div class="titulo">${certo ? `✓ Correct answer! +${ganho} XP` : '✕ Not quite.'}${certo && fraseAudio ? ` <span class="resp">${esc(fraseAudio)}</span>` : ''}</div>
         ${certo ? '' : `<div>Resposta correta: <span class="resp">${esc(correta)}</span></div>`}
-        ${e.explicacao ? `<div class="expl"><b>Explanation:</b> ${esc(e.explicacao)}</div>` : ''}
+        ${e.tipo === 'ditado' && e.traducaoDitado ? `<div class="expl">${esc(e.traducaoDitado)}</div>` : ''}
+        ${e.explicacao && e.tipo !== 'ditado' ? `<div class="expl"><b>Explanation:</b> ${esc(e.explicacao)}</div>` : ''}
+        ${chipsFeedback}
       </div>`;
+    const pular = $('#btn-pular');
+    if (pular) pular.hidden = true;
     const btn = $('#btn-acao');
     btn.textContent = S.i + 1 < S.lista.length ? 'Continue' : 'Ver resultado';
     btn.disabled = false; btn.focus();
@@ -1166,7 +1423,7 @@
     const total = S.lista.length, pct = Math.round(100 * S.certas / total);
     // A planta cresce com o resultado; 100% ganha o troféu.
     const emoji = ico(pct === 100 ? 'trofeu' : pct >= 70 ? 'dificil' : pct >= 40 ? 'medio' : 'facil', 'grande');
-    const erros = qtdErros();
+    const revisao = listaRevisao().length;
     conteudo.innerHTML = `
       <div class="pagina">
         <div class="cartao resultado">
@@ -1176,13 +1433,13 @@
           <p style="color:var(--suave)">${pct}% de acertos · +${S.xp} XP</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
             <button class="btn laranja" id="de-novo">Praticar de novo</button>
-            ${erros ? `<a class="btn claro" href="#/practice/review">Revisar erros (${erros})</a>` : ''}
+            ${revisao ? `<a class="btn claro" href="#/practice/review">Revisão de hoje (${revisao})</a>` : ''}
             <a class="btn claro" href="#/dashboard">Dashboard</a>
           </div>
         </div>
       </div>`;
     const modo = S.modo;
-    $('#de-novo').onclick = () => (modo === 'review' && !qtdErros()) ? (location.hash = '#/practice') : iniciarSessao(modo);
+    $('#de-novo').onclick = () => (modo === 'review' && !listaRevisao().length) ? (location.hash = '#/practice') : iniciarSessao(modo);
     S = null;
   }
 
@@ -1202,6 +1459,7 @@
     const [pag, arg] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
     document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('ativo', a.dataset.id === pag));
     S = null; aoSincronizar = null;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* sem voz */ }
     const pagAtual = () => (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
     if (['dashboard', 'profile'].includes(pagAtual())) { const esta = pagAtual(); aoSincronizar = () => { if (!S && !sincronizando && pagAtual() === esta) rota(); }; }
     // Retorno do e-mail de confirmação ou de nova senha: o Supabase lê os dados do endereço.
@@ -1216,11 +1474,12 @@
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', rota);
-  // Link para a página atual (ex.: "Revisar erros" ao fim de uma revisão) não dispara hashchange.
+  // Link para a página atual (ex.: "Revisão de hoje" ao fim de uma revisão) não dispara hashchange.
   document.addEventListener('click', ev => {
     const a = ev.target.closest('a[href^="#/"]');
     if (a && a.getAttribute('href') === location.hash) { ev.preventDefault(); rota(); }
   });
+  garantirRevisao();
   atualizarTopo();
   rota();
   atualizarConta();
