@@ -55,7 +55,7 @@
   /* ---------------- conta e base de dados (Supabase) ---------------- */
   // Com a conta, as palavras ficam na tabela palavras_conta (cada usuário só lê e altera a própria linha).
   // A chave abaixo é publicável: sozinha não dá acesso a nenhuma lista.
-  const NUVEM = { url: 'https://lmesriakaberoxiwpxwu.supabase.co', chave: 'sb_publishable_6WOnDC4kLCz84nV6EX1dOQ_G8YMHxws' };
+  const NUVEM = { url: 'https://rhuqxedltgpjpmpnsipq.supabase.co', chave: 'sb_publishable_0uV1AtQXLdxl5MjmoybQSA_3MhDmY9E' }; // projeto Feragacci (ativo); tabela palavras_conta
   const sb = window.supabase ? window.supabase.createClient(NUVEM.url, NUVEM.chave, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'bel-conta' }
   }) : null;

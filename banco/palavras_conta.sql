@@ -1,4 +1,6 @@
--- Base de dados das palavras (Supabase, projeto "brunnos-english-lab", região sa-east-1). Já aplicada.
+-- Base de dados das palavras (Supabase, projeto "Feragacci", região sa-east-1). Já aplicada em 20/12/2026.
+-- O projeto "brunnos-english-lab" foi pausado em 19/12/2026 (limite de 2 projetos ativos no plano gratuito);
+-- a tabela vive no projeto do jogo, isolada pelas políticas abaixo.
 -- Uma linha por conta (Supabase Auth, e-mail e senha). Cada usuário só lê e altera a própria linha.
 create table public.palavras_conta (
   user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
