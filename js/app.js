@@ -1387,13 +1387,15 @@
 
     S.respondido = true;
     P.respondidas++; marcarDia();
+    // A revisão é registrada antes de marcar acerto/erro, para a migração
+    // suave não tratar um exercício novo como acerto antigo.
+    const voltaEm = registrarRevisao(e.id, certo);
     if (certo) {
       S.certas++; S.xp += ganho; P.xp += ganho; P.certas++;
       P.acertos[e.id] = true; delete P.erros[e.id];
     } else {
       P.erros[e.id] = true;
     }
-    const voltaEm = registrarRevisao(e.id, certo);
     salvar(); atualizarTopo();
 
     const fraseAudio = fraseCorreta(e, correta);
