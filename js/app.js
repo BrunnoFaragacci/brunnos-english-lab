@@ -254,6 +254,9 @@
   // a voz faz uma pausa no lugar dela, sem revelar a resposta. Exercício sem
   // frase em inglês (traduzir do português, vocabulário) não tem botão.
   function fraseParaOuvir(e) {
+    // Exercício de ouvido pode trazer o áudio separado (e.audio), com a frase
+    // escondida até a resposta (e.esconderFrase), como no tema American T.
+    if (e.audio) return e.audio;
     if (!e.frase || /Traduza/.test(e.rotulo || '')) return null;
     return e.frase.replace('___', '... ');
   }
@@ -387,6 +390,18 @@
     return d;
   }
 
+  // Palavras da aula do American T e o jeito do T de cada uma (para o My Words).
+  const JEITOS_T = {};
+  [['dropping', 'Dropping: o T some', 'O T some, não é pronunciado. É o dropping.',
+    ['twenty', 'seventy', 'ninety', 'castle', 'listen', 'often']],
+   ['flapping', 'Flapping: vira D rapidinho', 'O T entre vogais vira um D rapidinho. É o flapping.',
+    ['water', 'better', 'butter', 'little', 'bottle', 'middle']],
+   ['glottal', 'Glottal stop: trava na garganta', 'O T antes do som de N vira uma travada na garganta. É o glottal stop.',
+    ['mountain', 'kitten', 'cotton', 'eaten', 'important', 'threatened', 'frightened', 'manhattan']],
+   ['reducing', 'Reducing: fica fraquinho', 'O T fica fraco e curto na fala rápida. É o reducing.',
+    ['ten', 'tower']]].forEach(([chave, resposta, explicacao, palavras]) =>
+    palavras.forEach(pal => { JEITOS_T[pal] = { chave, resposta, explicacao }; }));
+
   function exerciciosDasPalavras() {
     if (geradosCache) return geradosCache;
     const out = [];
@@ -486,6 +501,15 @@
             tipo: 'escolha', rotulo: 'Complete a frase', frase: 'She may have ___.', traducao: `Talvez ela tenha... (${v} = ${w.pt})`,
             opcoes: ops, resposta: w.participio, explicacao: `Depois de may have vem o particípio: ${v} vira ${w.participio}.` });
         }
+      }
+      // 5. Palavra da aula do American T: classificar o jeito do T.
+      const jeitoT = JEITOS_T[normalizar(w.en)];
+      if (jeitoT) {
+        const fraseT = w.exemplo && new RegExp('\\b' + reEsc(n) + '\\b', 'i').test(w.exemplo) ? w.exemplo : `The word is ${w.en}.`;
+        add({ id: pre + 'amt', tema: 'american-t', f: [jeitoT.chave], tipo: 'escolha', rotulo: 'O som do T',
+          enunciado: `Ouça a frase. Em "${w.en}", o que acontece com o T?`, frase: fraseT, traducao: significado,
+          opcoes: ['Dropping: o T some', 'Flapping: vira D rapidinho', 'Glottal stop: trava na garganta', 'Reducing: fica fraquinho'],
+          resposta: jeitoT.resposta, explicacao: jeitoT.explicacao });
       }
     });
     return (geradosCache = out);
@@ -1301,7 +1325,7 @@
         <input class="campo" id="resp" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Digite o que você ouviu, em inglês…">`;
     }
 
-    const fraseHtml = e.frase ? `<div class="frase">${comLacuna(e.frase)}</div>` : '';
+    const fraseHtml = e.frase && !e.esconderFrase ? `<div class="frase">${comLacuna(e.frase)}</div>` : '';
     const paraOuvir = e.tipo === 'ditado' ? null : fraseParaOuvir(e);
     const ouvirHtml = paraOuvir ? `<div class="ouvir-linha">${btnOuvir(paraOuvir, 'Ouvir')}</div>` : '';
     const ehTraducao = /Traduza/.test(e.rotulo);
